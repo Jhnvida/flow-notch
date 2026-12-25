@@ -1,0 +1,72 @@
+:root,
+[data-theme="smoked"] {
+    --surface-glass: rgba(18, 19, 23, 0.56);
+    --surface-elevated: rgba(255, 255, 255, 0.08);
+    --surface-hover: rgba(255, 255, 255, 0.13);
+
+    --rim-top: rgba(255, 255, 255, 0.28);
+    --rim-base: rgba(255, 255, 255, 0.09);
+    --specular-cursor: rgba(255, 255, 255, 0.11);
+
+    --ink-primary: rgba(255, 255, 255, 0.94);
+    --ink-secondary: rgba(255, 255, 255, 0.6);
+    --ink-tertiary: rgba(255, 255, 255, 0.36);
+
+    --shadow-island: 0 12px 32px -6px rgba(0, 0, 0, 0.42), 0 2px 8px -2px rgba(0, 0, 0, 0.28);
+    --glass-blur: 36px;
+    --glass-saturate: 165%;
+}
+
+[data-theme="crystal"] {
+    --surface-glass: rgba(248, 249, 252, 0.62);
+    --surface-elevated: rgba(255, 255, 255, 0.68);
+    --surface-hover: rgba(15, 23, 42, 0.07);
+
+    --rim-top: rgba(255, 255, 255, 0.92);
+    --rim-base: rgba(15, 23, 42, 0.1);
+    --specular-cursor: rgba(255, 255, 255, 0.45);
+
+    --ink-primary: rgba(15, 18, 24, 0.92);
+    --ink-secondary: rgba(15, 18, 24, 0.58);
+    --ink-tertiary: rgba(15, 18, 24, 0.38);
+
+    --shadow-island: 0 12px 32px -6px rgba(15, 23, 42, 0.16), 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+    --glass-blur: 36px;
+    --glass-saturate: 165%;
+}
+
+:root {
+    --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+    --radius-pill: 9999px;
+    --radius-expanded: 26px;
+    --padding-expanded: 12px;
+    --radius-inner: 14px;
+
+    --island-idle-w: 96px;
+    --island-idle-h: 22px;
+    --island-compact-media-w: 236px;
+    --island-compact-focus-w: 144px;
+    --island-compact-h: 34px;
+    --island-expanded-w: 388px;
+    --island-expanded-h: 158px;
+
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-fast: 150ms;
+    --duration-normal: 240ms;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.liquid-glass {
+    background: var(--surface-glass);
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    border: 1px solid var(--rim-base);
+    border-top-color: var(--rim-top);
+    box-shadow:
+        var(--shadow-island),
+        inset 0 1px 0 0 var(--rim-top);
+}
