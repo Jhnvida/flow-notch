@@ -1,0 +1,444 @@
+import { useGSAP } from "@gsap/react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import gsap from "gsap";
+import { useEffect, useRef } from "react";
+import { getIslandDimensions, useIslandStore } from "../../stores/useIslandStore";
+import { ISLAND_MOTION } from "../../styles/motion";
+import type { IslandState, IslandTab } from "../../types";
+import { FocusPlaceholder } from "../modules/focus/FocusPlaceholder";
+import { MediaPlaceholder } from "../modules/media/MediaPlaceholder";
+import { ShelfPlaceholder } from "../modules/shelf/ShelfPlaceholder";
+import { SegmentedTabs } from "./SegmentedTabs";
+
+const HOVER_INTENT_MS = 200;
+const COLLAPSE_GRACE_MS = 320;
+const TAB_ORDER: Record<IslandTab, number> = {
+    media: 0,
+    shelf: 1,
+    focus: 2,
+};
+
+export function IslandShell() {
+    const state = useIslandStore((s) => s.state);
+    const activeTab = useIslandStore((s) => s.activeTab);
+    const compactSource = useIslandStore((s) => s.compactSource);
+    const expand = useIslandStore((s) => s.expand);
+    const collapse = useIslandStore((s) => s.collapse);
+    const setActiveTab = useIslandStore((s) => s.setActiveTab);
+
+    const shellRef = useRef<HTMLDivElement>(null);
+    const expandedContentRef = useRef<HTMLDivElement>(null);
+    const tabContentRef = useRef<HTMLDivElement>(null);
+    const specularRef = useRef<HTMLDivElement>(null);
+
+    const hoverTimerRef = useRef<number | null>(null);
+    const collapseTimerRef = useRef<number | null>(null);
+    const morphTlRef = useRef<gsap.core.Timeline | null>(null);
+
+    const prevStateRef = useRef<IslandState>(state);
+    const prevTabRef = useRef<IslandTab>(activeTab);
+    const hasMountedRef = useRef(false);
+
+    const specularXTo = useRef<gsap.QuickToFunc | null>(null);
+    const specularYTo = useRef<gsap.QuickToFunc | null>(null);
+
+    const dims = getIslandDimensions(state, activeTab, compactSource);
+
+    const clearTimers = () => {
+        if (hoverTimerRef.current !== null) {
+            window.clearTimeout(hoverTimerRef.current);
+            hoverTimerRef.current = null;
+        }
+        if (collapseTimerRef.current !== null) {
+            window.clearTimeout(collapseTimerRef.current);
+            collapseTimerRef.current = null;
+        }
+    };
+
+    useGSAP(
+        () => {
+            const specular = specularRef.current;
+            if (!specular) return;
+
+            gsap.set(specular, { xPercent: -50, yPercent: -50, autoAlpha: 0 });
+            specularXTo.current = gsap.quickTo(specular, "x", {
+                duration: ISLAND_MOTION.specularFollow.duration,
+                ease: ISLAND_MOTION.specularFollow.ease,
+            });
+            specularYTo.current = gsap.quickTo(specular, "y", {
+                duration: ISLAND_MOTION.specularFollow.duration,
+                ease: ISLAND_MOTION.specularFollow.ease,
+            });
+
+            return () => {
+                hasMountedRef.current = false;
+            };
+        },
+        { scope: shellRef },
+    );
+
+    useGSAP(
+        () => {
+            const shell = shellRef.current;
+            const expandedEl = expandedContentRef.current;
+            if (!shell || !expandedEl) return;
+
+            const headerLayer = expandedEl.querySelector('[data-layer="header"]');
+            const bodyLayer = expandedEl.querySelector('[data-layer="body"]');
+            const footerLayer = expandedEl.querySelector('[data-layer="footer"]');
+            const allLayers = [headerLayer, bodyLayer, footerLayer].filter(Boolean);
+
+            if (!hasMountedRef.current) {
+                gsap.set(shell, {
+                    width: dims.width,
+                    height: dims.height,
+                    borderRadius: dims.borderRadius,
+                    scale: 1,
+                });
+                gsap.set(expandedEl, {
+                    autoAlpha: state === "expanded" ? 1 : 0,
+                });
+                if (allLayers.length > 0) {
+                    gsap.set(allLayers, {
+                        autoAlpha: state === "expanded" ? 1 : 0,
+                        y: 0,
+                        scale: 1,
+                        filter: "blur(0px)",
+                    });
+                }
+                hasMountedRef.current = true;
+                prevStateRef.current = state;
+                return;
+            }
+
+            const prevState = prevStateRef.current;
+            prevStateRef.current = state;
+
+            morphTlRef.current?.kill();
+
+            const tl = gsap.timeline({
+                defaults: { overwrite: "auto" },
+            });
+
+            if (state === "expanded" && prevState !== "expanded") {
+                tl.set(expandedEl, { autoAlpha: 1 }, 0).to(
+                    shell,
+                    {
+                        width: dims.width,
+                        height: dims.height,
+                        borderRadius: dims.borderRadius,
+                        scale: 1,
+                        duration: ISLAND_MOTION.shellExpand.duration,
+                        ease: ISLAND_MOTION.shellExpand.ease,
+                    },
+                    0,
+                );
+
+                if (headerLayer) {
+                    tl.fromTo(
+                        headerLayer,
+                        { autoAlpha: 0, y: -3, filter: "blur(2px)" },
+                        {
+                            autoAlpha: 1,
+                            y: 0,
+                            filter: "blur(0px)",
+                            duration: ISLAND_MOTION.layerHeaderIn.duration,
+                            ease: ISLAND_MOTION.layerHeaderIn.ease,
+                        },
+                        ISLAND_MOTION.layerHeaderIn.at,
+                    );
+                }
+
+                if (bodyLayer) {
+                    tl.fromTo(
+                        bodyLayer,
+                        { autoAlpha: 0, y: 7, scale: 0.975, filter: "blur(4px)" },
+                        {
+                            autoAlpha: 1,
+                            y: 0,
+                            scale: 1,
+                            filter: "blur(0px)",
+                            duration: ISLAND_MOTION.layerBodyIn.duration,
+                            ease: ISLAND_MOTION.layerBodyIn.ease,
+                        },
+                        ISLAND_MOTION.layerBodyIn.at,
+                    );
+                }
+
+                if (footerLayer) {
+                    tl.fromTo(
+                        footerLayer,
+                        { autoAlpha: 0, y: 5, filter: "blur(2px)" },
+                        {
+                            autoAlpha: 1,
+                            y: 0,
+                            filter: "blur(0px)",
+                            duration: ISLAND_MOTION.layerFooterIn.duration,
+                            ease: ISLAND_MOTION.layerFooterIn.ease,
+                        },
+                        ISLAND_MOTION.layerFooterIn.at,
+                    );
+                }
+            } else if (state !== "expanded" && prevState === "expanded") {
+                if (allLayers.length > 0) {
+                    tl.to(
+                        allLayers,
+                        {
+                            autoAlpha: 0,
+                            y: -3,
+                            filter: "blur(3px)",
+                            duration: ISLAND_MOTION.layersOut.duration,
+                            ease: ISLAND_MOTION.layersOut.ease,
+                        },
+                        0,
+                    );
+                }
+
+                tl.set(expandedEl, { autoAlpha: 0 }, ISLAND_MOTION.layersOut.duration).to(
+                    shell,
+                    {
+                        width: dims.width,
+                        height: dims.height,
+                        borderRadius: dims.borderRadius,
+                        scale: 1,
+                        duration: ISLAND_MOTION.shellCollapse.duration,
+                        ease: ISLAND_MOTION.shellCollapse.ease,
+                    },
+                    0.03,
+                );
+            } else {
+                tl.to(
+                    shell,
+                    {
+                        width: dims.width,
+                        height: dims.height,
+                        borderRadius: dims.borderRadius,
+                        scale: 1,
+                        duration: ISLAND_MOTION.shellResize.duration,
+                        ease: ISLAND_MOTION.shellResize.ease,
+                    },
+                    0,
+                );
+            }
+
+            morphTlRef.current = tl;
+        },
+        {
+            scope: shellRef,
+            dependencies: [state, dims.width, dims.height, dims.borderRadius],
+        },
+    );
+
+    useGSAP(
+        () => {
+            const content = tabContentRef.current;
+            if (!content || state !== "expanded") {
+                prevTabRef.current = activeTab;
+                return;
+            }
+
+            const prevTab = prevTabRef.current;
+            prevTabRef.current = activeTab;
+            if (prevTab === activeTab) return;
+
+            const direction = TAB_ORDER[activeTab] > TAB_ORDER[prevTab] ? 1 : -1;
+            const targets = content.querySelectorAll('[data-layer="body"], [data-layer="footer"]');
+            const animatedNodes = targets.length > 0 ? targets : content;
+
+            gsap.fromTo(
+                animatedNodes,
+                {
+                    autoAlpha: 0,
+                    x: direction * 10,
+                    filter: "blur(2px)",
+                },
+                {
+                    autoAlpha: 1,
+                    x: 0,
+                    filter: "blur(0px)",
+                    duration: ISLAND_MOTION.tabContent.duration,
+                    stagger: ISLAND_MOTION.tabContent.stagger,
+                    ease: ISLAND_MOTION.tabContent.ease,
+                    overwrite: "auto",
+                },
+            );
+        },
+        { scope: shellRef, dependencies: [activeTab] },
+    );
+
+    useEffect(() => {
+        invoke("set_island_bounds", {
+            width: dims.width,
+            height: dims.height,
+        }).catch(() => {});
+    }, [dims.width, dims.height]);
+
+    useEffect(() => {
+        let unlisten: (() => void) | undefined;
+
+        listen("island://cursor-outside", () => {
+            if (specularRef.current) {
+                gsap.to(specularRef.current, {
+                    autoAlpha: 0,
+                    duration: 0.2,
+                    ease: "power2.out",
+                    overwrite: "auto",
+                });
+            }
+            if (shellRef.current && useIslandStore.getState().state !== "expanded") {
+                gsap.to(shellRef.current, {
+                    scale: 1,
+                    duration: 0.2,
+                    ease: ISLAND_MOTION.hoverBreath.ease,
+                    overwrite: "auto",
+                });
+            }
+
+            clearTimers();
+            if (useIslandStore.getState().state === "expanded") {
+                collapseTimerRef.current = window.setTimeout(() => {
+                    useIslandStore.getState().collapse();
+                }, COLLAPSE_GRACE_MS);
+            }
+        })
+            .then((fn) => {
+                unlisten = fn;
+            })
+            .catch(() => {});
+
+        return () => {
+            unlisten?.();
+            clearTimers();
+        };
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && useIslandStore.getState().state === "expanded") {
+                clearTimers();
+                collapse();
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [collapse]);
+
+    const handleMouseEnter = () => {
+        clearTimers();
+
+        if (specularRef.current) {
+            gsap.to(specularRef.current, {
+                autoAlpha: 1,
+                duration: 0.22,
+                ease: "power2.out",
+                overwrite: "auto",
+            });
+        }
+
+        if (state !== "expanded") {
+            if (shellRef.current) {
+                gsap.to(shellRef.current, {
+                    scale: ISLAND_MOTION.hoverBreath.scale,
+                    duration: ISLAND_MOTION.hoverBreath.duration,
+                    ease: ISLAND_MOTION.hoverBreath.ease,
+                    overwrite: "auto",
+                });
+            }
+
+            hoverTimerRef.current = window.setTimeout(() => {
+                expand();
+            }, HOVER_INTENT_MS);
+        }
+    };
+
+    const handleMouseLeave = () => {
+        clearTimers();
+
+        if (specularRef.current) {
+            gsap.to(specularRef.current, {
+                autoAlpha: 0,
+                duration: 0.22,
+                ease: "power2.out",
+                overwrite: "auto",
+            });
+        }
+
+        if (state !== "expanded" && shellRef.current) {
+            gsap.to(shellRef.current, {
+                scale: 1,
+                duration: 0.22,
+                ease: ISLAND_MOTION.hoverBreath.ease,
+                overwrite: "auto",
+            });
+        }
+
+        if (state === "expanded") {
+            collapseTimerRef.current = window.setTimeout(() => {
+                collapse();
+            }, COLLAPSE_GRACE_MS);
+        }
+    };
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+        const el = shellRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        specularXTo.current?.(e.clientX - rect.left);
+        specularYTo.current?.(e.clientY - rect.top);
+    };
+
+    const handleClick = () => {
+        if (state !== "expanded") {
+            clearTimers();
+            expand();
+        }
+    };
+
+    return (
+        <div
+            ref={shellRef}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+            onMouseMove={handleMouseMove}
+            onClick={handleClick}
+            className="liquid-glass liquid-glass-morph relative overflow-hidden"
+            style={{
+                width: 104,
+                height: 24,
+                borderRadius: 12,
+                cursor: state === "expanded" ? "default" : "pointer",
+            }}
+        >
+            <div
+                ref={specularRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 h-[220px] w-[220px] rounded-full opacity-0"
+                style={{
+                    background: "radial-gradient(circle, var(--specular-cursor) 0%, transparent 70%)",
+                    willChange: "transform, opacity",
+                }}
+            />
+
+            <div
+                ref={expandedContentRef}
+                aria-hidden={state !== "expanded"}
+                className="absolute top-0 left-1/2 -ml-[200px] z-10 flex h-[176px] w-[400px] flex-col p-4 opacity-0"
+                style={{
+                    pointerEvents: state === "expanded" ? "auto" : "none",
+                    willChange: "opacity",
+                }}
+            >
+                <div data-layer="header" className="mb-[14px] flex h-[30px] shrink-0 items-center justify-center">
+                    <SegmentedTabs activeTab={activeTab} onSelect={setActiveTab} />
+                </div>
+
+                <div ref={tabContentRef} className="h-[100px] w-full shrink-0">
+                    {activeTab === "media" && <MediaPlaceholder />}
+                    {activeTab === "shelf" && <ShelfPlaceholder />}
+                    {activeTab === "focus" && <FocusPlaceholder />}
+                </div>
+            </div>
+        </div>
+    );
+}

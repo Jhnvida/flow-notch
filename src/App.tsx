@@ -1,13 +1,9 @@
+import { IslandShell } from "./components/island/IslandShell";
+
 function App() {
     return (
         <main className="flex h-full w-full items-start justify-center pt-1">
-            <div
-                className="liquid-glass rounded-full"
-                style={{
-                    width: "var(--island-idle-w)",
-                    height: "var(--island-idle-h)",
-                }}
-            />
+            <IslandShell />
         </main>
     );
 }
