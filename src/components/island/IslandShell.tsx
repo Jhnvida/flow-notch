@@ -413,7 +413,7 @@ export function IslandShell() {
             <div
                 ref={specularRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 left-0 h-[220px] w-[220px] rounded-full opacity-0"
+                className="pointer-events-none absolute top-0 left-0 h-55 w-55 rounded-full opacity-0"
                 style={{
                     background: "radial-gradient(circle, var(--specular-cursor) 0%, transparent 70%)",
                     willChange: "transform, opacity",
@@ -423,17 +423,17 @@ export function IslandShell() {
             <div
                 ref={expandedContentRef}
                 aria-hidden={state !== "expanded"}
-                className="absolute top-0 left-1/2 -ml-[200px] z-10 flex h-[176px] w-[400px] flex-col p-4 opacity-0"
+                className="absolute top-0 left-1/2 -ml-50 z-10 flex h-44 w-100 flex-col p-4 opacity-0"
                 style={{
                     pointerEvents: state === "expanded" ? "auto" : "none",
                     willChange: "opacity",
                 }}
             >
-                <div data-layer="header" className="mb-[14px] flex h-[30px] shrink-0 items-center justify-center">
+                <div data-layer="header" className="mb-3.5 flex h-7.5 shrink-0 items-center justify-center">
                     <SegmentedTabs activeTab={activeTab} onSelect={setActiveTab} />
                 </div>
 
-                <div ref={tabContentRef} className="h-[100px] w-full shrink-0">
+                <div ref={tabContentRef} className="h-25 w-full shrink-0">
                     {activeTab === "media" && <MediaPlaceholder />}
                     {activeTab === "shelf" && <ShelfPlaceholder />}
                     {activeTab === "focus" && <FocusPlaceholder />}

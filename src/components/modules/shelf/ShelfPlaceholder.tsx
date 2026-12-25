@@ -5,7 +5,7 @@ export function ShelfPlaceholder() {
         <div className="flex h-full w-full flex-col justify-between">
             <div
                 data-layer="body"
-                className="flex h-[56px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-dashed"
+                className="flex h-14 w-full items-center justify-center gap-2.5 rounded-xl border border-dashed"
                 style={{
                     borderColor: "var(--rim-base)",
                     background: "var(--surface-subtle)",
@@ -17,7 +17,7 @@ export function ShelfPlaceholder() {
                 </p>
             </div>
 
-            <div data-layer="footer" className="flex h-[32px] w-full items-center justify-between">
+            <div data-layer="footer" className="flex h-8 w-full items-center justify-between">
                 <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
                     0 arquivos na bandeja
                 </span>

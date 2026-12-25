@@ -68,7 +68,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
             ref={containerRef}
             role="tablist"
             aria-label="Módulos do FlowNotch"
-            className="relative inline-flex h-[30px] items-center rounded-full p-[3px]"
+            className="relative inline-flex h-7.5 items-center rounded-full p-0.75"
             style={{
                 background: "var(--surface-subtle)",
                 border: "1px solid var(--rim-base)",
@@ -77,7 +77,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
             <span
                 ref={indicatorRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-full"
+                className="pointer-events-none absolute top-0.75 bottom-0.75 left-0 rounded-full"
                 style={{
                     background: "var(--surface-elevated)",
                     boxShadow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)",
@@ -97,7 +97,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
                         type="button"
                         aria-selected={isActive}
                         onClick={() => onSelect(tab.id)}
-                        className="relative z-10 flex h-[22px] cursor-pointer items-center justify-center rounded-full px-3.5 text-[12px] leading-none font-medium transition-[color,transform] duration-150 outline-none active:scale-[0.97]"
+                        className="relative z-10 flex h-5.5 cursor-pointer items-center justify-center rounded-full px-3.5 text-[12px] leading-none font-medium transition-[color,transform] duration-150 outline-none active:scale-[0.97]"
                         style={{
                             color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
                         }}

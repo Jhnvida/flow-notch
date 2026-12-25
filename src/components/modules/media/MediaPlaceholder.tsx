@@ -3,9 +3,9 @@ import { Music2, Play, SkipBack, SkipForward } from "lucide-react";
 export function MediaPlaceholder() {
     return (
         <div className="flex h-full w-full flex-col justify-between">
-            <div data-layer="body" className="flex h-[56px] w-full items-center gap-3.5">
+            <div data-layer="body" className="flex h-14 w-full items-center gap-3.5">
                 <div
-                    className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[12px]"
+                    className="flex h-13 w-13 shrink-0 items-center justify-center rounded-xl"
                     style={{
                         background: "var(--surface-elevated)",
                         border: "1px solid var(--rim-base)",
@@ -27,12 +27,12 @@ export function MediaPlaceholder() {
                 </div>
             </div>
 
-            <div data-layer="footer" className="flex h-[32px] w-full items-center gap-3">
+            <div data-layer="footer" className="flex h-8 w-full items-center gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
                         0:00
                     </span>
-                    <div className="h-[3px] flex-1 rounded-full" style={{ background: "var(--surface-elevated)" }} />
+                    <div className="h-0.75 flex-1 rounded-full" style={{ background: "var(--surface-elevated)" }} />
                     <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
                         0:00
                     </span>

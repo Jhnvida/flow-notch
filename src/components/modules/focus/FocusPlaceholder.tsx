@@ -3,10 +3,10 @@ import { Play, RotateCcw, Timer } from "lucide-react";
 export function FocusPlaceholder() {
     return (
         <div className="flex h-full w-full flex-col justify-between">
-            <div data-layer="body" className="flex h-[56px] w-full items-center justify-between">
+            <div data-layer="body" className="flex h-14 w-full items-center justify-between">
                 <div className="flex items-center gap-3.5">
                     <div
-                        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px]"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
                         style={{
                             background: "var(--surface-elevated)",
                             border: "1px solid var(--rim-base)",
@@ -29,14 +29,14 @@ export function FocusPlaceholder() {
                 </div>
 
                 <div
-                    className="inline-flex h-[30px] items-center rounded-full p-[3px]"
+                    className="inline-flex h-7.5 items-center rounded-full p-0.75"
                     style={{
                         background: "var(--surface-subtle)",
                         border: "1px solid var(--rim-base)",
                     }}
                 >
                     <span
-                        className="flex h-[22px] items-center rounded-full px-2.5 text-[11px] leading-none font-medium"
+                        className="flex h-5.5 items-center rounded-full px-2.5 text-[11px] leading-none font-medium"
                         style={{
                             background: "var(--surface-elevated)",
                             color: "var(--ink-primary)",
@@ -45,7 +45,7 @@ export function FocusPlaceholder() {
                         25m
                     </span>
                     <span
-                        className="flex h-[22px] items-center rounded-full px-2.5 text-[11px] leading-none font-medium"
+                        className="flex h-5.5 items-center rounded-full px-2.5 text-[11px] leading-none font-medium"
                         style={{ color: "var(--ink-secondary)" }}
                     >
                         50m
@@ -53,7 +53,7 @@ export function FocusPlaceholder() {
                 </div>
             </div>
 
-            <div data-layer="footer" className="flex h-[32px] w-full items-center justify-between">
+            <div data-layer="footer" className="flex h-8 w-full items-center justify-between">
                 <span className="text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
                     Pausa · 5 min
                 </span>
