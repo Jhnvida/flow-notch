@@ -3,10 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
+import { useFocusStore } from "../../stores/useFocusStore";
 import { getIslandDimensions, useIslandStore } from "../../stores/useIslandStore";
 import { ISLAND_MOTION } from "../../styles/motion";
 import type { IslandState, IslandTab } from "../../types";
-import { FocusPlaceholder } from "../modules/focus/FocusPlaceholder";
+import { CompactFocus } from "../modules/focus/CompactFocus";
+import { FocusModule } from "../modules/focus/FocusModule";
 import { MediaPlaceholder } from "../modules/media/MediaPlaceholder";
 import { ShelfPlaceholder } from "../modules/shelf/ShelfPlaceholder";
 import { SegmentedTabs } from "./SegmentedTabs";
@@ -27,7 +29,10 @@ export function IslandShell() {
     const collapse = useIslandStore((s) => s.collapse);
     const setActiveTab = useIslandStore((s) => s.setActiveTab);
 
+    const isFocusRunning = useFocusStore((s) => s.status === "running");
+
     const shellRef = useRef<HTMLDivElement>(null);
+    const compactContentRef = useRef<HTMLDivElement>(null);
     const expandedContentRef = useRef<HTMLDivElement>(null);
     const tabContentRef = useRef<HTMLDivElement>(null);
     const specularRef = useRef<HTMLDivElement>(null);
@@ -56,6 +61,14 @@ export function IslandShell() {
         }
     };
 
+    useEffect(() => {
+        if (!isFocusRunning) return;
+        const id = window.setInterval(() => {
+            useFocusStore.getState().tick();
+        }, 250);
+        return () => window.clearInterval(id);
+    }, [isFocusRunning]);
+
     useGSAP(
         () => {
             const specular = specularRef.current;
@@ -81,8 +94,9 @@ export function IslandShell() {
     useGSAP(
         () => {
             const shell = shellRef.current;
+            const compactEl = compactContentRef.current;
             const expandedEl = expandedContentRef.current;
-            if (!shell || !expandedEl) return;
+            if (!shell || !compactEl || !expandedEl) return;
 
             const headerLayer = expandedEl.querySelector('[data-layer="header"]');
             const bodyLayer = expandedEl.querySelector('[data-layer="body"]');
@@ -95,6 +109,10 @@ export function IslandShell() {
                     height: dims.height,
                     borderRadius: dims.borderRadius,
                     scale: 1,
+                });
+                gsap.set(compactEl, {
+                    autoAlpha: state === "compact" ? 1 : 0,
+                    filter: "blur(0px)",
                 });
                 gsap.set(expandedEl, {
                     autoAlpha: state === "expanded" ? 1 : 0,
@@ -122,6 +140,21 @@ export function IslandShell() {
             });
 
             if (state === "expanded" && prevState !== "expanded") {
+                if (prevState === "compact") {
+                    tl.to(
+                        compactEl,
+                        {
+                            autoAlpha: 0,
+                            filter: "blur(3px)",
+                            duration: 0.09,
+                            ease: ISLAND_MOTION.layersOut.ease,
+                        },
+                        0,
+                    );
+                } else {
+                    tl.set(compactEl, { autoAlpha: 0 }, 0);
+                }
+
                 tl.set(expandedEl, { autoAlpha: 1 }, 0).to(
                     shell,
                     {
@@ -207,19 +240,69 @@ export function IslandShell() {
                     },
                     0.03,
                 );
+
+                if (state === "compact") {
+                    tl.fromTo(
+                        compactEl,
+                        { autoAlpha: 0, filter: "blur(3px)" },
+                        {
+                            autoAlpha: 1,
+                            filter: "blur(0px)",
+                            duration: 0.22,
+                            ease: ISLAND_MOTION.shellCollapse.ease,
+                        },
+                        0.09,
+                    );
+                } else {
+                    tl.set(compactEl, { autoAlpha: 0 }, 0);
+                }
             } else {
-                tl.to(
-                    shell,
-                    {
-                        width: dims.width,
-                        height: dims.height,
-                        borderRadius: dims.borderRadius,
-                        scale: 1,
-                        duration: ISLAND_MOTION.shellResize.duration,
-                        ease: ISLAND_MOTION.shellResize.ease,
-                    },
-                    0,
-                );
+                if (state === "compact") {
+                    tl.to(
+                        shell,
+                        {
+                            width: dims.width,
+                            height: dims.height,
+                            borderRadius: dims.borderRadius,
+                            scale: 1,
+                            duration: ISLAND_MOTION.shellResize.duration,
+                            ease: ISLAND_MOTION.shellResize.ease,
+                        },
+                        0,
+                    ).fromTo(
+                        compactEl,
+                        { autoAlpha: 0, filter: "blur(3px)" },
+                        {
+                            autoAlpha: 1,
+                            filter: "blur(0px)",
+                            duration: 0.22,
+                            ease: ISLAND_MOTION.shellResize.ease,
+                        },
+                        0.06,
+                    );
+                } else {
+                    tl.to(
+                        compactEl,
+                        {
+                            autoAlpha: 0,
+                            filter: "blur(3px)",
+                            duration: 0.09,
+                            ease: ISLAND_MOTION.layersOut.ease,
+                        },
+                        0,
+                    ).to(
+                        shell,
+                        {
+                            width: dims.width,
+                            height: dims.height,
+                            borderRadius: dims.borderRadius,
+                            scale: 1,
+                            duration: ISLAND_MOTION.shellResize.duration,
+                            ease: ISLAND_MOTION.shellResize.ease,
+                        },
+                        0.02,
+                    );
+                }
             }
 
             morphTlRef.current = tl;
@@ -347,7 +430,7 @@ export function IslandShell() {
             }
 
             hoverTimerRef.current = window.setTimeout(() => {
-                expand();
+                expand(compactSource ?? undefined);
             }, HOVER_INTENT_MS);
         }
     };
@@ -391,7 +474,7 @@ export function IslandShell() {
     const handleClick = () => {
         if (state !== "expanded") {
             clearTimers();
-            expand();
+            expand(compactSource ?? undefined);
         }
     };
 
@@ -421,6 +504,21 @@ export function IslandShell() {
             />
 
             <div
+                ref={compactContentRef}
+                aria-hidden={state !== "compact"}
+                className="absolute top-0 left-1/2 z-10 opacity-0"
+                style={{
+                    width: compactSource === "focus" ? 116 : 240,
+                    height: compactSource === "focus" ? 34 : 36,
+                    marginLeft: compactSource === "focus" ? -58 : -120,
+                    pointerEvents: state === "compact" ? "auto" : "none",
+                    willChange: "opacity, filter",
+                }}
+            >
+                {compactSource === "focus" && <CompactFocus />}
+            </div>
+
+            <div
                 ref={expandedContentRef}
                 aria-hidden={state !== "expanded"}
                 className="absolute top-0 left-1/2 -ml-50 z-10 flex h-44 w-100 flex-col p-4 opacity-0"
@@ -436,7 +534,7 @@ export function IslandShell() {
                 <div ref={tabContentRef} className="h-25 w-full shrink-0">
                     {activeTab === "media" && <MediaPlaceholder />}
                     {activeTab === "shelf" && <ShelfPlaceholder />}
-                    {activeTab === "focus" && <FocusPlaceholder />}
+                    {activeTab === "focus" && <FocusModule />}
                 </div>
             </div>
         </div>

@@ -1,17 +1,17 @@
-import { FolderUp } from "lucide-react";
+import { ArrowDownToLine } from "lucide-react";
 
 export function ShelfPlaceholder() {
     return (
         <div className="flex h-full w-full flex-col justify-between">
             <div
                 data-layer="body"
-                className="flex h-14 w-full items-center justify-center gap-2.5 rounded-xl border border-dashed"
+                className="flex h-14 w-full items-center justify-center gap-2.5 rounded-[10px]"
                 style={{
-                    borderColor: "var(--rim-base)",
                     background: "var(--surface-subtle)",
+                    border: "1px solid var(--rim-base)",
                 }}
             >
-                <FolderUp size={16} strokeWidth={1.6} style={{ color: "var(--ink-tertiary)" }} />
+                <ArrowDownToLine size={15} strokeWidth={1.6} style={{ color: "var(--ink-tertiary)" }} />
                 <p className="text-[12px] leading-none" style={{ color: "var(--ink-secondary)" }}>
                     Arraste arquivos até aqui
                 </p>

@@ -12,12 +12,12 @@ export function getIslandDimensions(
 
     if (state === "compact") {
         if (compactSource === "focus") {
-            return { width: 148, height: 36, borderRadius: 18 };
+            return { width: 116, height: 34, borderRadius: 17 };
         }
         return { width: 240, height: 36, borderRadius: 18 };
     }
 
-    return { width: 400, height: 176, borderRadius: 28 };
+    return { width: 400, height: 176, borderRadius: 20 };
 }
 
 interface IslandStore {

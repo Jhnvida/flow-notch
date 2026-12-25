@@ -1,4 +1,4 @@
-# FlowNotch — Design System & Especificação Visual (`v2.1`)
+# FlowNotch — Design System & Especificação Visual (`v2.2`)
 
 > **Fonte central de verdade** para o design implementado do **FlowNotch** (Windows 10/11).
 > Este documento reflete exatamente os tokens, medidas, componentes e animações ativos no código-fonte. **Toda evolução visual futura deve atualizar este arquivo simultaneamente.**
@@ -10,7 +10,7 @@
 O FlowNotch segue a linguagem **Liquid Glass (Glassmorphism 2.0)** combinada à sobriedade nativa do **Windows 11 Fluent 2**:
 
 1. **Hierarquia (_Content First_):** A ilha é uma camada ambiental silenciosa. Em repouso (`idle`), é apenas uma cápsula vazia de vidro polido — sem texto, sem pontos decorativos e sem ruído visual.
-2. **Contenção Cromática (_Zero AI Slop_):** Estrutura 100% monocromática neutra (_Smoked Glass_ no escuro; _Crystal Glass_ no claro). Proibidos gradientes arco-íris, glows neon, badges decorativos ou elementos pulsantes sem função real.
+2. **Contenção Cromática (_Zero AI Slop_):** Estrutura 100% monocromática neutra (_Smoked Glass_ no escuro; _Crystal Glass_ no claro). Proibidos gradientes arco-íris, glows neon, badges decorativos, bordas tracejadas genéricas ou **ícones presos dentro de containers quadrados** (substituídos por elementos funcionais como `CircularProgress` ou ícones livres).
 3. **Concentricidade Matemática Rigorosa:** Todo raio interno obedece à fórmula `R_interno = R_externo - Padding`.
 4. **Ponto Focal Único:** O botão de ação primário utiliza **contraste invertido neutro** (branco sobre vidro escuro / preto sobre vidro claro), destacando a ação principal sem quebrar a sobriedade monocromática.
 5. **Consistência Estrutural entre Módulos:** Todas as abas no modo expandido compartilham a mesma silhueta (`400 × 176 px`) e a mesma arquitetura de **3 zonas fixas**, evitando saltos de altura ou mudanças abruptas de layout.
@@ -25,13 +25,13 @@ Todo o layout é baseado em um **grid de 4/8pt** (`4px`, `8px`, `12px`, `14px`, 
 
 Fonte: `src/stores/useIslandStore.ts`, `src-tauri/tauri.conf.json`, `src-tauri/src/windows/mod.rs`
 
-| Estado                               |  Largura × Altura  | `border-radius`  | Observação                                                                      |
-| :----------------------------------- | :----------------: | :--------------: | :------------------------------------------------------------------------------ |
-| **Janela Tauri (`main`)**            |   `440 × 210 px`   |        —         | Área transparente máxima fixa no topo central (`6px` de margem lógica superior) |
-| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ fora do retângulo real       |
-| **Compacto — Mídia**                 |   `240 × 36 px`    | `18px` (`h / 2`) | Miniatura circular + título + indicador de áudio                                |
-| **Compacto — Foco**                  |   `148 × 36 px`    | `18px` (`h / 2`) | Mini-anel circular + contagem em `tabular-nums`                                 |
-| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`28px`**    | **Altura e largura unificadas nas 3 abas** (zero salto ao navegar)              |
+| Estado                               |  Largura × Altura  | `border-radius`  | Observação                                                                                                                |
+| :----------------------------------- | :----------------: | :--------------: | :------------------------------------------------------------------------------------------------------------------------ |
+| **Janela Tauri (`main`)**            |   `440 × 210 px`   |        —         | Área transparente máxima fixa no topo central (`6px` de margem lógica superior)                                           |
+| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ fora do retângulo real                                                 |
+| **Compacto — Mídia**                 |   `240 × 36 px`    | `18px` (`h / 2`) | **2 lados limpos:** esquerda com capa + nome da música; direita com sound bars monocromáticas                             |
+| **Compacto — Foco**                  |   `116 × 34 px`    | `17px` (`h / 2`) | **2 lados proporcionais:** esquerda com `CircularProgress` (`18×18px`, centro vazio); direita com contador `tabular-nums` |
+| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`20px`**    | **Altura e largura unificadas nas 3 abas** (arredondamento contido e arquitetônico)                                       |
 
 ### Arquitetura Interna de 3 Zonas Fixas (Estado Expandido)
 
@@ -82,53 +82,53 @@ Fonte: `src/styles/tokens.css` (ativado via `data-theme="smoked"` ou `data-theme
 
 ### Smoked Glass (`[data-theme="smoked"]` — Padrão)
 
-| Token                 | Valor                        | Uso                                                                           |
-| :-------------------- | :--------------------------- | :---------------------------------------------------------------------------- |
-| `--surface-glass`     | `rgba(14, 15, 19, 0.72)`     | Base óptica principal (densa para alto contraste sobre qualquer wallpaper)    |
-| `--surface-elevated`  | `rgba(255, 255, 255, 0.09)`  | Pílula ativa das abas, cards internos, botões secundários, track de progresso |
-| `--surface-subtle`    | `rgba(255, 255, 255, 0.045)` | Cápsula externa de controles segmentados e área de drop                       |
-| `--surface-hover`     | `rgba(255, 255, 255, 0.14)`  | Hover tátil em superfícies interativas                                        |
-| `--rim-top`           | `rgba(255, 255, 255, 0.24)`  | Reflexo especular superior (`border-top` + `inset` 1px)                       |
-| `--rim-base`          | `rgba(255, 255, 255, 0.09)`  | Contorno fino de definição nas demais bordas                                  |
-| `--specular-cursor`   | `rgba(255, 255, 255, 0.10)`  | Brilho óptico radial acompanhando o ponteiro                                  |
-| `--ink-primary`       | `rgba(255, 255, 255, 0.95)`  | Títulos, timer principal, abas ativas                                         |
-| `--ink-secondary`     | `rgba(255, 255, 255, 0.58)`  | Artista, descrições, abas inativas                                            |
-| `--ink-tertiary`      | `rgba(255, 255, 255, 0.38)`  | Timestamps, contadores, rótulos de apoio                                      |
-| `--btn-primary-bg`    | `rgba(255, 255, 255, 0.94)`  | Fundo do botão de ação principal (contraste invertido neutro)                 |
-| `--btn-primary-fg`    | `#0e0f13`                    | Texto/ícone do botão de ação principal                                        |
-| `--btn-primary-hover` | `#ffffff`                    | Hover do botão de ação principal                                              |
+| Token                 | Valor                        | Uso                                                                               |
+| :-------------------- | :--------------------------- | :-------------------------------------------------------------------------------- |
+| `--surface-glass`     | `rgba(14, 15, 19, 0.62)`     | Base óptica principal equilibrada para evidenciar `blur(56px)` com alto contraste |
+| `--surface-elevated`  | `rgba(255, 255, 255, 0.09)`  | Pílula ativa das abas, cards internos, botões secundários, track de progresso     |
+| `--surface-subtle`    | `rgba(255, 255, 255, 0.045)` | Cápsula externa de controles segmentados e área de drop                           |
+| `--surface-hover`     | `rgba(255, 255, 255, 0.14)`  | Hover tátil em superfícies interativas                                            |
+| `--rim-top`           | `rgba(255, 255, 255, 0.24)`  | Reflexo especular superior (`border-top` + `inset` 1px)                           |
+| `--rim-base`          | `rgba(255, 255, 255, 0.09)`  | Contorno fino de definição nas demais bordas                                      |
+| `--specular-cursor`   | `rgba(255, 255, 255, 0.10)`  | Brilho óptico radial acompanhando o ponteiro                                      |
+| `--ink-primary`       | `rgba(255, 255, 255, 0.95)`  | Títulos, timer principal, abas ativas                                             |
+| `--ink-secondary`     | `rgba(255, 255, 255, 0.58)`  | Artista, descrições, abas inativas                                                |
+| `--ink-tertiary`      | `rgba(255, 255, 255, 0.38)`  | Timestamps, contadores, rótulos de apoio                                          |
+| `--btn-primary-bg`    | `rgba(255, 255, 255, 0.94)`  | Fundo do botão de ação principal (contraste invertido neutro)                     |
+| `--btn-primary-fg`    | `#0e0f13`                    | Texto/ícone do botão de ação principal                                            |
+| `--btn-primary-hover` | `#ffffff`                    | Hover do botão de ação principal                                                  |
 
 ### Crystal Glass (`[data-theme="crystal"]` — Claro)
 
-| Token                 | Valor                       | Uso                                        |
-| :-------------------- | :-------------------------- | :----------------------------------------- |
-| `--surface-glass`     | `rgba(248, 249, 252, 0.76)` | Base óptica clara fosca                    |
-| `--surface-elevated`  | `rgba(255, 255, 255, 0.78)` | Pílula ativa, cards e superfícies elevadas |
-| `--surface-subtle`    | `rgba(15, 23, 42, 0.045)`   | Cápsula de abas e áreas sutis              |
-| `--surface-hover`     | `rgba(15, 23, 42, 0.08)`    | Hover tátil                                |
-| `--rim-top`           | `rgba(255, 255, 255, 0.94)` | Reflexo especular superior                 |
-| `--rim-base`          | `rgba(15, 23, 42, 0.10)`    | Contorno sutil sobre fundos claros         |
-| `--specular-cursor`   | `rgba(255, 255, 255, 0.45)` | Brilho óptico radial                       |
-| `--ink-primary`       | `rgba(15, 18, 24, 0.94)`    | Texto e ícones principais                  |
-| `--ink-secondary`     | `rgba(15, 18, 24, 0.58)`    | Informações secundárias                    |
-| `--ink-tertiary`      | `rgba(15, 18, 24, 0.40)`    | Timestamps e metadados                     |
-| `--btn-primary-bg`    | `rgba(15, 18, 24, 0.92)`    | Fundo do botão primário invertido          |
-| `--btn-primary-fg`    | `#f8f9fc`                   | Texto/ícone do botão primário              |
-| `--btn-primary-hover` | `#0f1218`                   | Hover do botão primário                    |
+| Token                 | Valor                       | Uso                                                   |
+| :-------------------- | :-------------------------- | :---------------------------------------------------- |
+| `--surface-glass`     | `rgba(248, 249, 252, 0.66)` | Base óptica clara fosca equilibrada para `blur(56px)` |
+| `--surface-elevated`  | `rgba(255, 255, 255, 0.78)` | Pílula ativa, cards e superfícies elevadas            |
+| `--surface-subtle`    | `rgba(15, 23, 42, 0.045)`   | Cápsula de abas e áreas sutis                         |
+| `--surface-hover`     | `rgba(15, 23, 42, 0.08)`    | Hover tátil                                           |
+| `--rim-top`           | `rgba(255, 255, 255, 0.94)` | Reflexo especular superior                            |
+| `--rim-base`          | `rgba(15, 23, 42, 0.10)`    | Contorno sutil sobre fundos claros                    |
+| `--specular-cursor`   | `rgba(255, 255, 255, 0.45)` | Brilho óptico radial                                  |
+| `--ink-primary`       | `rgba(15, 18, 24, 0.94)`    | Texto e ícones principais                             |
+| `--ink-secondary`     | `rgba(15, 18, 24, 0.58)`    | Informações secundárias                               |
+| `--ink-tertiary`      | `rgba(15, 18, 24, 0.40)`    | Timestamps e metadados                                |
+| `--btn-primary-bg`    | `rgba(15, 18, 24, 0.92)`    | Fundo do botão primário invertido                     |
+| `--btn-primary-fg`    | `#f8f9fc`                   | Texto/ícone do botão primário                         |
+| `--btn-primary-hover` | `#0f1218`                   | Hover do botão primário                               |
 
 ---
 
 ## 5. Bordas, Raios, Sombras e Transparências
 
-- **Blur & Saturação (`.liquid-glass`):** `backdrop-filter: blur(36px) saturate(165%)`.
+- **Blur & Saturação (`.liquid-glass`):** `backdrop-filter: blur(56px) saturate(190%)` com leve gradiente óptico superior (`rgba(255,255,255,0.05) → 0%`) para profundidade real de vidro.
 - **Borda Especular Direcional:** `1px solid var(--rim-base)` com `border-top-color: var(--rim-top)` e `inset 0 1px 0 0 var(--rim-top)`.
 - **Elevação (`--shadow-island`):**
     - _Smoked:_ `0 14px 36px -6px rgba(0, 0, 0, 0.48), 0 2px 10px -2px rgba(0, 0, 0, 0.32)`
     - _Crystal:_ `0 14px 36px -6px rgba(15, 23, 42, 0.18), 0 2px 10px -2px rgba(15, 23, 42, 0.10)`
 - **Escala de Raios:**
     - Cápsulas e botões/controles segmentados: `rounded-full` (ou `h / 2` numérico quando animado via GSAP: `12px` em `idle`, `18px` em `compact`).
-    - Container expandido: `28px` (`--radius-expanded`).
-    - Elementos internos (capa de álbum, dropzone, cards de arquivo): `12px` (`--radius-inner = 28 - 16`).
+    - Container expandido: `20px` (`--radius-expanded`) — mais sofisticado e alinhado ao Windows 11.
+    - Elementos internos (capa real de álbum, superfície do Shelf, cards de arquivo): `10px` (`--radius-inner`).
 - **Camada GPU (`.liquid-glass-morph`):** `will-change: width, height, border-radius, transform; transform: translateZ(0); backface-visibility: hidden;` para evitar repaints custosos no WebView2.
 
 ---
@@ -146,14 +146,15 @@ Fonte: `src/styles/tokens.css` (ativado via `data-theme="smoked"` ou `data-theme
 - **Botões Secundários:**
     - Circular `28 × 28 px` (navegação de mídia) ou `32 × 32 px` (`RotateCcw` no Foco) ou pílula `h-7 px-3` (`Limpar` no Shelf), usando `--surface-elevated` / `--ink-secondary`.
 - **Módulo Mídia:**
-    - Zona 2 (`56px`): Capa `52 × 52 px` (`R = 12px`) + bloco de texto com `min-w-0 flex-1` (nunca divide linha com os controles).
+    - **Capa imersiva de fundo (Fase 3):** Sem caixa quadrada nem ícone de disco — a capa do álbum preenche o fundo da ilha integrada ao efeito de vidro (_backdrop_ suavizado com scrim direcional para legibilidade garantida), deixando a tipografia respirar.
+    - Zona 2 (`56px`): Título (`15px`, semibold) e artista (`12px`, `--ink-secondary`) colados à esquerda com largura total livre.
     - Zona 3 (`32px`): Scrubber (`0:00` + trilha `3px` + `0:00`) à esquerda + controles (`SkipBack`, `Play/Pause` primário, `SkipForward`) à direita.
 - **Módulo Shelf:**
-    - Zona 2 (`56px`): Dropzone ou grade horizontal de cards com `R = 12px`, borda tracejada `--rim-base`, fundo `--surface-subtle`.
+    - Zona 2 (`56px`): Superfície limpa (`R = 10px`, fundo `--surface-subtle`, borda sólida fina `--rim-base`, sem borda tracejada genérica) ou grade horizontal de cards.
     - Zona 3 (`32px`): Contador em `tabular-nums` à esquerda + ação `Limpar` à direita.
 - **Módulo Foco:**
-    - Zona 2 (`56px`): Moldura concêntrica `44 × 44 px` (`R = 12px`) com ícone `Timer` (`lucide-react`, `20px`, `strokeWidth={1.6}`) + display `28px` + subtítulo de ciclo à esquerda; seletor de preset `25m / 50m` (`h-[30px] p-[3px]`, mesmo padrão visual do `SegmentedTabs`) à direita.
-    - Zona 3 (`32px`): Status da pausa à esquerda + `RotateCcw` (`32 × 32 px`) e botão primário `Iniciar` (`h-8`) à direita.
+    - Zona 2 (`56px`): `CircularProgress` CSS puro (`44 × 44 px`, `strokeWidth: 2.5`, sem quadrado) + display `28px` + subtítulo de ciclo à esquerda; seletor de preset `25m / 50m` (`h-[30px] p-[3px]`) à direita.
+    - Zona 3 (`32px`): Toggle de som (`Volume2`/`VolumeX`) + status da pausa à esquerda; `RotateCcw` (`32 × 32 px`) e botão primário `Iniciar` (`h-8`) à direita.
 
 ---
 

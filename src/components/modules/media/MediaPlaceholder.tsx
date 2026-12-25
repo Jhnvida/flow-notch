@@ -1,30 +1,18 @@
-import { Music2, Play, SkipBack, SkipForward } from "lucide-react";
+import { Play, SkipBack, SkipForward } from "lucide-react";
 
 export function MediaPlaceholder() {
     return (
         <div className="flex h-full w-full flex-col justify-between">
-            <div data-layer="body" className="flex h-14 w-full items-center gap-3.5">
-                <div
-                    className="flex h-13 w-13 shrink-0 items-center justify-center rounded-xl"
-                    style={{
-                        background: "var(--surface-elevated)",
-                        border: "1px solid var(--rim-base)",
-                    }}
+            <div data-layer="body" className="flex h-14 w-full flex-col justify-center">
+                <p
+                    className="truncate text-[15px] leading-tight font-semibold tracking-[-0.015em]"
+                    style={{ color: "var(--ink-primary)" }}
                 >
-                    <Music2 size={20} strokeWidth={1.6} style={{ color: "var(--ink-tertiary)" }} />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                    <p
-                        className="truncate text-[14px] leading-tight font-semibold tracking-[-0.015em]"
-                        style={{ color: "var(--ink-primary)" }}
-                    >
-                        Nenhuma mídia ativa
-                    </p>
-                    <p className="mt-1 truncate text-[12px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
-                        Reproduza áudio no Windows para controlar aqui
-                    </p>
-                </div>
+                    Nenhuma mídia ativa
+                </p>
+                <p className="mt-1 truncate text-[12px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
+                    Reproduza áudio no Windows para controlar aqui
+                </p>
             </div>
 
             <div data-layer="footer" className="flex h-8 w-full items-center gap-3">
