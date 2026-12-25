@@ -5,11 +5,13 @@ import gsap from "gsap";
 import { useEffect, useRef } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
 import { getIslandDimensions, useIslandStore } from "../../stores/useIslandStore";
+import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
 import { ISLAND_MOTION } from "../../styles/motion";
 import type { IslandState, IslandTab } from "../../types";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
-import { MediaPlaceholder } from "../modules/media/MediaPlaceholder";
+import { CompactMedia } from "../modules/media/CompactMedia";
+import { MediaModule } from "../modules/media/MediaModule";
 import { ShelfPlaceholder } from "../modules/shelf/ShelfPlaceholder";
 import { SegmentedTabs } from "./SegmentedTabs";
 
@@ -25,11 +27,14 @@ export function IslandShell() {
     const state = useIslandStore((s) => s.state);
     const activeTab = useIslandStore((s) => s.activeTab);
     const compactSource = useIslandStore((s) => s.compactSource);
+    const theme = useIslandStore((s) => s.theme);
     const expand = useIslandStore((s) => s.expand);
     const collapse = useIslandStore((s) => s.collapse);
     const setActiveTab = useIslandStore((s) => s.setActiveTab);
 
     const isFocusRunning = useFocusStore((s) => s.status === "running");
+    const mediaHasSession = useMediaStore((s) => s.hasSession);
+    const mediaThumbnail = useMediaStore((s) => s.thumbnail);
 
     const shellRef = useRef<HTMLDivElement>(null);
     const compactContentRef = useRef<HTMLDivElement>(null);
@@ -50,6 +55,10 @@ export function IslandShell() {
 
     const dims = getIslandDimensions(state, activeTab, compactSource);
 
+    const showAlbumBackdrop =
+        Boolean(mediaHasSession && mediaThumbnail) &&
+        ((state === "expanded" && activeTab === "media") || (state === "compact" && compactSource === "media"));
+
     const clearTimers = () => {
         if (hoverTimerRef.current !== null) {
             window.clearTimeout(hoverTimerRef.current);
@@ -68,6 +77,28 @@ export function IslandShell() {
         }, 250);
         return () => window.clearInterval(id);
     }, [isFocusRunning]);
+
+    useEffect(() => {
+        let unlisten: (() => void) | undefined;
+
+        invoke<MediaPayload>("media_get_state")
+            .then((initial) => {
+                useMediaStore.getState().applyState(initial);
+            })
+            .catch(() => {});
+
+        listen<MediaPayload>("media://state-changed", (event) => {
+            useMediaStore.getState().applyState(event.payload);
+        })
+            .then((fn) => {
+                unlisten = fn;
+            })
+            .catch(() => {});
+
+        return () => {
+            unlisten?.();
+        };
+    }, []);
 
     useGSAP(
         () => {
@@ -494,9 +525,36 @@ export function IslandShell() {
             }}
         >
             <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500 ease-out"
+                style={{ opacity: showAlbumBackdrop ? 1 : 0 }}
+            >
+                {mediaThumbnail && (
+                    <img
+                        src={mediaThumbnail}
+                        alt=""
+                        className="h-full w-full scale-125 object-cover"
+                        style={{
+                            filter: "blur(20px) saturate(1.35)",
+                            opacity: theme === "crystal" ? 0.26 : 0.44,
+                        }}
+                    />
+                )}
+                <div
+                    className="absolute inset-0"
+                    style={{
+                        background:
+                            theme === "crystal"
+                                ? "linear-gradient(95deg, rgba(248,249,252,0.82) 0%, rgba(248,249,252,0.58) 55%, rgba(248,249,252,0.78) 100%)"
+                                : "linear-gradient(95deg, rgba(14,15,19,0.76) 0%, rgba(14,15,19,0.46) 55%, rgba(14,15,19,0.70) 100%)",
+                    }}
+                />
+            </div>
+
+            <div
                 ref={specularRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 left-0 h-55 w-55 rounded-full opacity-0"
+                className="pointer-events-none absolute top-0 left-0 z-1 h-55 w-55 rounded-full opacity-0"
                 style={{
                     background: "radial-gradient(circle, var(--specular-cursor) 0%, transparent 70%)",
                     willChange: "transform, opacity",
@@ -516,6 +574,7 @@ export function IslandShell() {
                 }}
             >
                 {compactSource === "focus" && <CompactFocus />}
+                {compactSource === "media" && <CompactMedia />}
             </div>
 
             <div
@@ -532,7 +591,7 @@ export function IslandShell() {
                 </div>
 
                 <div ref={tabContentRef} className="h-25 w-full shrink-0">
-                    {activeTab === "media" && <MediaPlaceholder />}
+                    {activeTab === "media" && <MediaModule />}
                     {activeTab === "shelf" && <ShelfPlaceholder />}
                     {activeTab === "focus" && <FocusModule />}
                 </div>

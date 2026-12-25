@@ -17,6 +17,9 @@ pub fn run() {
         .manage(IslandBoundsState(bounds_arc))
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            let media_controller = media::start_smtc_service(app.handle().clone());
+            app.manage(media_controller);
+
             if let Some(main_window) = app.get_webview_window("main") {
                 if let Err(err) = windows::position_top_center(&main_window) {
                     eprintln!("Falha ao posicionar janela no topo central: {err}");
@@ -30,7 +33,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
-            commands::set_island_bounds
+            commands::set_island_bounds,
+            commands::media_get_state,
+            commands::media_play_pause,
+            commands::media_next,
+            commands::media_previous,
+            commands::media_seek
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

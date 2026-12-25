@@ -1,0 +1,173 @@
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
+
+export function MediaModule() {
+    const hasSession = useMediaStore((s) => s.hasSession);
+    const title = useMediaStore((s) => s.title);
+    const artist = useMediaStore((s) => s.artist);
+    const isPlaying = useMediaStore((s) => s.isPlaying);
+    const positionSecs = useMediaStore((s) => s.positionSecs);
+    const durationSecs = useMediaStore((s) => s.durationSecs);
+    const canSeek = useMediaStore((s) => s.canSeek);
+    const canNext = useMediaStore((s) => s.canNext);
+    const canPrevious = useMediaStore((s) => s.canPrevious);
+    const lastUpdatedMs = useMediaStore((s) => s.lastUpdatedMs);
+
+    const playPause = useMediaStore((s) => s.playPause);
+    const next = useMediaStore((s) => s.next);
+    const previous = useMediaStore((s) => s.previous);
+    const seek = useMediaStore((s) => s.seek);
+
+    const trackRef = useRef<HTMLDivElement>(null);
+    const [displayPos, setDisplayPos] = useState(positionSecs);
+    const [isDragging, setIsDragging] = useState(false);
+
+    useEffect(() => {
+        if (!isDragging) {
+            setDisplayPos(positionSecs);
+        }
+    }, [positionSecs, lastUpdatedMs, isDragging]);
+
+    useEffect(() => {
+        if (!hasSession || !isPlaying || isDragging || durationSecs <= 0) return;
+
+        const id = window.setInterval(() => {
+            const elapsed = Math.max(0, (Date.now() - lastUpdatedMs) / 1000);
+            setDisplayPos(Math.min(durationSecs, positionSecs + elapsed));
+        }, 500);
+
+        return () => window.clearInterval(id);
+    }, [hasSession, isPlaying, isDragging, positionSecs, durationSecs, lastUpdatedMs]);
+
+    const progressPct = durationSecs > 0 ? Math.min(100, Math.max(0, (displayPos / durationSecs) * 100)) : 0;
+
+    const computeSeekSecs = (clientX: number): number => {
+        const el = trackRef.current;
+        if (!el || durationSecs <= 0) return 0;
+        const rect = el.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        return ratio * durationSecs;
+    };
+
+    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!hasSession || !canSeek || durationSecs <= 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setIsDragging(true);
+        setDisplayPos(computeSeekSecs(e.clientX));
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isDragging) return;
+        setDisplayPos(computeSeekSecs(e.clientX));
+    };
+
+    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isDragging) return;
+        const target = computeSeekSecs(e.clientX);
+        setIsDragging(false);
+        setDisplayPos(target);
+        seek(target);
+    };
+
+    return (
+        <div className="flex h-full w-full flex-col justify-between">
+            <div data-layer="body" className="flex h-14 w-full flex-col justify-center">
+                <p
+                    className="truncate text-[15px] leading-tight font-semibold tracking-[-0.015em]"
+                    style={{ color: "var(--ink-primary)" }}
+                >
+                    {hasSession ? title : "Nenhuma mídia ativa"}
+                </p>
+                <p className="mt-1 truncate text-[12px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
+                    {hasSession
+                        ? artist || "Reproduzindo no Windows"
+                        : "Reproduza áudio no Windows para controlar aqui"}
+                </p>
+            </div>
+
+            <div data-layer="footer" className="flex h-8 w-full items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                        {formatSeconds(displayPos)}
+                    </span>
+
+                    <div
+                        ref={trackRef}
+                        role="slider"
+                        aria-label="Progresso da mídia"
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(durationSecs)}
+                        aria-valuenow={Math.round(displayPos)}
+                        onPointerDown={handlePointerDown}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={handlePointerUp}
+                        className="group flex h-5 flex-1 items-center"
+                        style={{
+                            cursor: hasSession && canSeek && durationSecs > 0 ? "pointer" : "default",
+                        }}
+                    >
+                        <div
+                            className="relative h-0.75 w-full overflow-hidden rounded-full transition-[height] duration-150 group-hover:h-1.25"
+                            style={{ background: "var(--surface-elevated)" }}
+                        >
+                            <div
+                                className="h-full rounded-full"
+                                style={{
+                                    width: `${progressPct}%`,
+                                    background: "var(--ink-primary)",
+                                }}
+                            />
+                        </div>
+                    </div>
+
+                    <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                        {formatSeconds(durationSecs)}
+                    </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
+                    <button
+                        type="button"
+                        disabled={!hasSession || !canPrevious}
+                        onClick={previous}
+                        aria-label="Faixa anterior"
+                        className="flex h-7 w-7 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.94] disabled:opacity-40"
+                        style={{ color: "var(--ink-secondary)" }}
+                    >
+                        <SkipBack size={14} strokeWidth={1.7} />
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={!hasSession}
+                        onClick={playPause}
+                        aria-label={isPlaying ? "Pausar" : "Reproduzir"}
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.94] disabled:opacity-60"
+                        style={{
+                            background: "var(--btn-primary-bg)",
+                            color: "var(--btn-primary-fg)",
+                        }}
+                    >
+                        {isPlaying ? (
+                            <Pause size={13} strokeWidth={2.2} fill="currentColor" />
+                        ) : (
+                            <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
+                        )}
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={!hasSession || !canNext}
+                        onClick={next}
+                        aria-label="Próxima faixa"
+                        className="flex h-7 w-7 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.94] disabled:opacity-40"
+                        style={{ color: "var(--ink-secondary)" }}
+                    >
+                        <SkipForward size={14} strokeWidth={1.7} />
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

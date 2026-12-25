@@ -1,3 +1,4 @@
+use crate::media::{MediaCommand, MediaController, MediaState};
 use crate::windows::IslandBoundsState;
 use tauri::State;
 
@@ -19,4 +20,29 @@ pub fn set_island_bounds(
     bounds.width = width.clamp(40.0, 440.0);
     bounds.height = height.clamp(16.0, 200.0);
     Ok(())
+}
+
+#[tauri::command]
+pub fn media_get_state(media: State<'_, MediaController>) -> MediaState {
+    media.snapshot()
+}
+
+#[tauri::command]
+pub fn media_play_pause(media: State<'_, MediaController>) -> Result<(), String> {
+    media.send(MediaCommand::PlayPause)
+}
+
+#[tauri::command]
+pub fn media_next(media: State<'_, MediaController>) -> Result<(), String> {
+    media.send(MediaCommand::Next)
+}
+
+#[tauri::command]
+pub fn media_previous(media: State<'_, MediaController>) -> Result<(), String> {
+    media.send(MediaCommand::Previous)
+}
+
+#[tauri::command]
+pub fn media_seek(position_secs: f64, media: State<'_, MediaController>) -> Result<(), String> {
+    media.send(MediaCommand::Seek(position_secs))
 }
