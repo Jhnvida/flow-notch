@@ -25,13 +25,13 @@ Todo o layout é baseado em um **grid de 4/8pt** (`4px`, `8px`, `12px`, `14px`, 
 
 Fonte: `src/stores/useIslandStore.ts`, `src-tauri/tauri.conf.json`, `src-tauri/src/windows/mod.rs`
 
-| Estado                               |  Largura × Altura  | `border-radius`  | Observação                                                                                                                |
-| :----------------------------------- | :----------------: | :--------------: | :------------------------------------------------------------------------------------------------------------------------ |
-| **Janela Tauri (`main`)**            |   `440 × 210 px`   |        —         | Área transparente máxima fixa no topo central (`6px` de margem lógica superior)                                           |
-| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ fora do retângulo real                                                 |
-| **Compacto — Mídia**                 |   `240 × 36 px`    | `18px` (`h / 2`) | **2 lados limpos:** esquerda com capa + nome da música; direita com sound bars monocromáticas                             |
-| **Compacto — Foco**                  |   `116 × 34 px`    | `17px` (`h / 2`) | **2 lados proporcionais:** esquerda com `CircularProgress` (`18×18px`, centro vazio); direita com contador `tabular-nums` |
-| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`20px`**    | **Altura e largura unificadas nas 3 abas** (arredondamento contido e arquitetônico)                                       |
+| Estado                               |  Largura × Altura  | `border-radius`  | Observação                                                                                                                                       |
+| :----------------------------------- | :----------------: | :--------------: | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Janela Tauri (`main`)**            |   `440 × 210 px`   |        —         | Área transparente máxima fixa no topo central (`6px` de margem lógica superior)                                                                  |
+| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ fora do retângulo real                                                                        |
+| **Compacto — Mídia**                 |   `240 × 36 px`    | `18px` (`h / 2`) | **2 lados centralizados (`inset-y-0`):** esquerda com capa `20×20` + título; direita com 4 sound bars crescendo do centro em tempo real (WASAPI) |
+| **Compacto — Foco**                  |   `116 × 34 px`    | `17px` (`h / 2`) | **2 lados proporcionais:** esquerda com `CircularProgress` (`18×18px`, centro vazio); direita com contador `tabular-nums`                        |
+| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`20px`**    | **Altura e largura unificadas nas 3 abas** (arredondamento contido e arquitetônico)                                                              |
 
 ### Arquitetura Interna de 3 Zonas Fixas (Estado Expandido)
 
@@ -146,7 +146,7 @@ Fonte: `src/styles/tokens.css` (ativado via `data-theme="smoked"` ou `data-theme
 - **Botões Secundários:**
     - Circular `28 × 28 px` (navegação de mídia) ou `32 × 32 px` (`RotateCcw` no Foco) ou pílula `h-7 px-3` (`Limpar` no Shelf), usando `--surface-elevated` / `--ink-secondary`.
 - **Módulo Mídia:**
-    - **Capa imersiva de fundo (Fase 3):** Sem caixa quadrada nem ícone de disco — a capa do álbum preenche o fundo da ilha integrada ao efeito de vidro (_backdrop_ suavizado com scrim direcional para legibilidade garantida), deixando a tipografia respirar.
+    - **Capa editorial nítida no vidro:** Sem caixa quadrada nem borrão excessivo — a capa real aparece nítida à direita (`w-[62%]`) dissolvendo suavemente da direita para a esquerda com `mask-image` + leve scrim vertical, preservando visualização clara da arte e contraste total no texto à esquerda.
     - Zona 2 (`56px`): Título (`15px`, semibold) e artista (`12px`, `--ink-secondary`) colados à esquerda com largura total livre.
     - Zona 3 (`32px`): Scrubber (`0:00` + trilha `3px` + `0:00`) à esquerda + controles (`SkipBack`, `Play/Pause` primário, `SkipForward`) à direita.
 - **Módulo Shelf:**

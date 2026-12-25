@@ -13,7 +13,7 @@ export function CompactFocus() {
             <CircularProgress progress={remainingProgress} size={18} strokeWidth={2} muted={status === "paused"} />
 
             <span
-                className="tabular-nums text-[13px] leading-none font-medium tracking-[-0.02em]"
+                className="tabular-nums text-[13px] leading-[1.2] font-medium tracking-[-0.02em]"
                 style={{
                     color: status === "paused" ? "var(--ink-secondary)" : "var(--ink-primary)",
                 }}

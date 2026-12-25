@@ -1,6 +1,9 @@
+mod audio_meter;
+
 use serde::Serialize;
 use std::sync::{
     Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
     mpsc::{self, Sender},
 };
 use tauri::AppHandle;
@@ -86,6 +89,9 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
     let state = Arc::new(Mutex::new(MediaState::default()));
     let state_for_worker = Arc::clone(&state);
+    let is_playing_flag = Arc::new(AtomicBool::new(false));
+    let is_playing_for_worker = Arc::clone(&is_playing_flag);
+    audio_meter::start_audio_meter(app.clone(), is_playing_flag);
     let (tx, rx) = mpsc::channel::<MediaCommand>();
     let tx_for_events = tx.clone();
 
@@ -383,6 +389,11 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                 }
                 changed
             };
+
+            is_playing_for_worker.store(
+                next_state.has_session && next_state.is_playing,
+                Ordering::Relaxed,
+            );
 
             if should_emit {
                 let _ = app.emit("media://state-changed", &next_state);

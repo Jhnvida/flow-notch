@@ -32,7 +32,9 @@ export function formatSeconds(totalSeconds: number): string {
 }
 
 interface MediaStore extends MediaPayload {
+    audioLevels: [number, number, number, number];
     applyState: (payload: MediaPayload) => void;
+    setAudioLevels: (levels: [number, number, number, number]) => void;
     playPause: () => void;
     next: () => void;
     previous: () => void;
@@ -52,6 +54,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     canPrevious: false,
     thumbnail: null,
     lastUpdatedMs: 0,
+    audioLevels: [0.18, 0.18, 0.18, 0.18],
+
+    setAudioLevels: (audioLevels) => set({ audioLevels }),
 
     applyState: (payload) => {
         set(payload);

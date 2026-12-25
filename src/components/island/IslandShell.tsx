@@ -79,7 +79,8 @@ export function IslandShell() {
     }, [isFocusRunning]);
 
     useEffect(() => {
-        let unlisten: (() => void) | undefined;
+        let unlistenState: (() => void) | undefined;
+        let unlistenAudio: (() => void) | undefined;
 
         invoke<MediaPayload>("media_get_state")
             .then((initial) => {
@@ -91,12 +92,21 @@ export function IslandShell() {
             useMediaStore.getState().applyState(event.payload);
         })
             .then((fn) => {
-                unlisten = fn;
+                unlistenState = fn;
+            })
+            .catch(() => {});
+
+        listen<[number, number, number, number]>("media://audio-levels", (event) => {
+            useMediaStore.getState().setAudioLevels(event.payload);
+        })
+            .then((fn) => {
+                unlistenAudio = fn;
             })
             .catch(() => {});
 
         return () => {
-            unlisten?.();
+            unlistenState?.();
+            unlistenAudio?.();
         };
     }, []);
 
@@ -533,10 +543,13 @@ export function IslandShell() {
                     <img
                         src={mediaThumbnail}
                         alt=""
-                        className="h-full w-full scale-125 object-cover"
+                        className="absolute inset-y-0 right-0 h-full w-[62%] object-cover"
                         style={{
-                            filter: "blur(20px) saturate(1.35)",
-                            opacity: theme === "crystal" ? 0.26 : 0.44,
+                            opacity: state === "compact" ? 0.34 : theme === "crystal" ? 0.42 : 0.62,
+                            WebkitMaskImage:
+                                "linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 45%, rgba(0,0,0,0.16) 78%, transparent 100%)",
+                            maskImage:
+                                "linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 45%, rgba(0,0,0,0.16) 78%, transparent 100%)",
                         }}
                     />
                 )}
@@ -545,8 +558,8 @@ export function IslandShell() {
                     style={{
                         background:
                             theme === "crystal"
-                                ? "linear-gradient(95deg, rgba(248,249,252,0.82) 0%, rgba(248,249,252,0.58) 55%, rgba(248,249,252,0.78) 100%)"
-                                : "linear-gradient(95deg, rgba(14,15,19,0.76) 0%, rgba(14,15,19,0.46) 55%, rgba(14,15,19,0.70) 100%)",
+                                ? "linear-gradient(180deg, rgba(248,249,252,0.52) 0%, rgba(248,249,252,0.12) 45%, rgba(248,249,252,0.62) 100%)"
+                                : "linear-gradient(180deg, rgba(14,15,19,0.52) 0%, rgba(14,15,19,0.12) 45%, rgba(14,15,19,0.66) 100%)",
                     }}
                 />
             </div>
@@ -564,10 +577,9 @@ export function IslandShell() {
             <div
                 ref={compactContentRef}
                 aria-hidden={state !== "compact"}
-                className="absolute top-0 left-1/2 z-10 opacity-0"
+                className="absolute inset-y-0 left-1/2 z-10 opacity-0"
                 style={{
                     width: compactSource === "focus" ? 116 : 240,
-                    height: compactSource === "focus" ? 34 : 36,
                     marginLeft: compactSource === "focus" ? -58 : -120,
                     pointerEvents: state === "compact" ? "auto" : "none",
                     willChange: "opacity, filter",
