@@ -6,7 +6,7 @@ import type { IslandTab } from "../../types";
 
 const TABS: { id: IslandTab; label: string }[] = [
     { id: "media", label: "Mídia" },
-    { id: "shelf", label: "Shelf" },
+    { id: "shelf", label: "Arquivos" },
     { id: "focus", label: "Foco" },
 ];
 

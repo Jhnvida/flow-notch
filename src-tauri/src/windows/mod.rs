@@ -1,7 +1,9 @@
-use std::sync::{Arc, Mutex};
+pub mod fullscreen;
+
+use crate::settings::MonitorInfo;
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use tauri::{Emitter, PhysicalPosition, WebviewWindow};
 
-const TOP_MARGIN_LOGICAL: f64 = 6.0;
 const WEBVIEW_TOP_OFFSET_LOGICAL: f64 = 4.0;
 
 #[derive(Debug, Clone, Copy)]
@@ -20,9 +22,58 @@ impl Default for IslandBounds {
 }
 
 pub struct IslandBoundsState(pub Arc<Mutex<IslandBounds>>);
+pub struct UserHiddenState(pub Arc<AtomicBool>);
 
-pub fn position_top_center(window: &WebviewWindow) -> tauri::Result<()> {
-    let Some(monitor) = window.primary_monitor()? else {
+pub fn list_monitors(window: &WebviewWindow) -> Vec<MonitorInfo> {
+    let primary_name = window
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .and_then(|m| m.name().cloned());
+
+    let monitors = window.available_monitors().unwrap_or_default();
+    monitors
+        .into_iter()
+        .enumerate()
+        .map(|(idx, m)| {
+            let size = m.size();
+            let is_primary = primary_name
+                .as_ref()
+                .map(|p| m.name() == Some(p))
+                .unwrap_or(idx == 0);
+            let label = if is_primary {
+                format!(
+                    "Monitor {} · {}×{} (Principal)",
+                    idx + 1,
+                    size.width,
+                    size.height
+                )
+            } else {
+                format!("Monitor {} · {}×{}", idx + 1, size.width, size.height)
+            };
+            MonitorInfo {
+                index: idx,
+                label,
+                width: size.width,
+                height: size.height,
+                is_primary,
+            }
+        })
+        .collect()
+}
+
+pub fn position_on_monitor(
+    window: &WebviewWindow,
+    monitor_index: usize,
+    top_margin_logical: f64,
+) -> tauri::Result<()> {
+    let monitors = window.available_monitors().unwrap_or_default();
+    let chosen = monitors
+        .get(monitor_index)
+        .cloned()
+        .or_else(|| window.primary_monitor().ok().flatten());
+
+    let Some(monitor) = chosen else {
         return Ok(());
     };
 
@@ -32,7 +83,7 @@ pub fn position_top_center(window: &WebviewWindow) -> tauri::Result<()> {
     let window_size = window.outer_size()?;
 
     let x = monitor_pos.x + (monitor_size.width as i32 - window_size.width as i32) / 2;
-    let y = monitor_pos.y + (TOP_MARGIN_LOGICAL * scale_factor).round() as i32;
+    let y = monitor_pos.y + (top_margin_logical.clamp(0.0, 48.0) * scale_factor).round() as i32;
 
     window.set_position(PhysicalPosition::new(x, y))?;
     Ok(())
@@ -77,6 +128,7 @@ pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mute
     use std::thread;
     use std::time::Duration;
     use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
 
     let _ = window.set_ignore_cursor_events(true);
@@ -101,9 +153,22 @@ pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mute
                 let scale = window.scale_factor().unwrap_or(1.0);
                 let bounds = *bounds_state.lock().unwrap_or_else(|e| e.into_inner());
 
+                let is_dragging =
+                    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+                let eff_w = if is_dragging && bounds.width < 320.0 {
+                    340.0
+                } else {
+                    bounds.width
+                };
+                let eff_h = if is_dragging && bounds.height < 64.0 {
+                    64.0
+                } else {
+                    bounds.height
+                };
+
                 let win_w = win_rect.right - win_rect.left;
-                let pill_w = (bounds.width * scale).round() as i32;
-                let pill_h = (bounds.height * scale).round() as i32;
+                let pill_w = (eff_w * scale).round() as i32;
+                let pill_h = (eff_h * scale).round() as i32;
                 let top_offset = (WEBVIEW_TOP_OFFSET_LOGICAL * scale).round() as i32;
                 let pad = (4.0 * scale).round() as i32;
 

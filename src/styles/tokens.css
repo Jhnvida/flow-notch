@@ -82,6 +82,14 @@
     backface-visibility: hidden;
 }
 
+.shelf-scroll {
+    scrollbar-width: none;
+}
+
+.shelf-scroll::-webkit-scrollbar {
+    display: none;
+}
+
 @keyframes flow-sound-bar {
     0%,
     100% {

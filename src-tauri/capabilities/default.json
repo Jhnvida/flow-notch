@@ -1,7 +1,13 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "Capability for the main window",
-    "windows": ["main"],
-    "permissions": ["core:default", "opener:default"]
+    "description": "Capability for FlowNotch main and settings windows",
+    "windows": ["main", "settings"],
+    "permissions": [
+        "core:default",
+        "core:window:allow-close",
+        "core:window:allow-start-dragging",
+        "opener:default",
+        "drag:default"
+    ]
 }

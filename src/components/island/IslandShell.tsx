@@ -1,18 +1,20 @@
 import { useGSAP } from "@gsap/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
 import { getIslandDimensions, useIslandStore } from "../../stores/useIslandStore";
 import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
+import { useShelfStore } from "../../stores/useShelfStore";
 import { ISLAND_MOTION } from "../../styles/motion";
 import type { IslandState, IslandTab } from "../../types";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
 import { CompactMedia } from "../modules/media/CompactMedia";
 import { MediaModule } from "../modules/media/MediaModule";
-import { ShelfPlaceholder } from "../modules/shelf/ShelfPlaceholder";
+import { ShelfModule } from "../modules/shelf/ShelfModule";
 import { SegmentedTabs } from "./SegmentedTabs";
 
 const HOVER_INTENT_MS = 200;
@@ -35,6 +37,7 @@ export function IslandShell() {
     const isFocusRunning = useFocusStore((s) => s.status === "running");
     const mediaHasSession = useMediaStore((s) => s.hasSession);
     const mediaThumbnail = useMediaStore((s) => s.thumbnail);
+    const isShelfDragOver = useShelfStore((s) => s.isDragOver);
 
     const shellRef = useRef<HTMLDivElement>(null);
     const compactContentRef = useRef<HTMLDivElement>(null);
@@ -107,6 +110,74 @@ export function IslandShell() {
         return () => {
             unlistenState?.();
             unlistenAudio?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        let unlistenTheme: (() => void) | undefined;
+        let unlistenToggle: (() => void) | undefined;
+
+        invoke<string>("settings_get_effective_theme")
+            .then((resolved) => {
+                useIslandStore.getState().setTheme(resolved === "crystal" ? "crystal" : "smoked");
+            })
+            .catch(() => {});
+
+        listen<string>("settings://theme-changed", (event) => {
+            useIslandStore.getState().setTheme(event.payload === "crystal" ? "crystal" : "smoked");
+        })
+            .then((fn) => {
+                unlistenTheme = fn;
+            })
+            .catch(() => {});
+
+        listen("island://toggle-expand", () => {
+            clearTimers();
+            const current = useIslandStore.getState();
+            if (current.state === "expanded") {
+                current.collapse();
+            } else {
+                current.expand(current.compactSource ?? undefined);
+            }
+        })
+            .then((fn) => {
+                unlistenToggle = fn;
+            })
+            .catch(() => {});
+
+        return () => {
+            unlistenTheme?.();
+            unlistenToggle?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        let unlistenDragDrop: (() => void) | undefined;
+
+        try {
+            const win = getCurrentWebviewWindow();
+            win.onDragDropEvent((event) => {
+                const payload = event.payload;
+                if (payload.type === "enter" || payload.type === "over") {
+                    clearTimers();
+                    useShelfStore.getState().setDragOver(true);
+                    useIslandStore.getState().expand("shelf");
+                } else if (payload.type === "drop") {
+                    useShelfStore.getState().setDragOver(false);
+                    void useShelfStore.getState().addPaths(payload.paths);
+                    useIslandStore.getState().expand("shelf");
+                } else {
+                    useShelfStore.getState().setDragOver(false);
+                }
+            })
+                .then((fn) => {
+                    unlistenDragDrop = fn;
+                })
+                .catch(() => {});
+        } catch {}
+
+        return () => {
+            unlistenDragDrop?.();
         };
     }, []);
 
@@ -532,6 +603,7 @@ export function IslandShell() {
                 height: 24,
                 borderRadius: 12,
                 cursor: state === "expanded" ? "default" : "pointer",
+                borderColor: isShelfDragOver ? "var(--rim-top)" : undefined,
             }}
         >
             <div
@@ -604,7 +676,7 @@ export function IslandShell() {
 
                 <div ref={tabContentRef} className="h-25 w-full shrink-0">
                     {activeTab === "media" && <MediaModule />}
-                    {activeTab === "shelf" && <ShelfPlaceholder />}
+                    {activeTab === "shelf" && <ShelfModule />}
                     {activeTab === "focus" && <FocusModule />}
                 </div>
             </div>

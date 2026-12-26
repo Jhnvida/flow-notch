@@ -1,0 +1,106 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub theme: String,
+    pub monitor_index: usize,
+    pub top_margin: f64,
+    pub auto_hide_fullscreen: bool,
+    pub autostart: bool,
+    pub global_shortcut: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "smoked".to_string(),
+            monitor_index: 0,
+            top_margin: 6.0,
+            auto_hide_fullscreen: true,
+            autostart: false,
+            global_shortcut: "Alt+Shift+N".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorInfo {
+    pub index: usize,
+    pub label: String,
+    pub width: u32,
+    pub height: u32,
+    pub is_primary: bool,
+}
+
+pub struct SettingsState(pub Arc<Mutex<AppSettings>>);
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    Some(dir.join("settings.json"))
+}
+
+pub fn load_settings(app: &AppHandle) -> AppSettings {
+    let Some(path) = settings_path(app) else {
+        return AppSettings::default();
+    };
+    match fs::read_to_string(&path) {
+        Ok(content) => serde_json::from_str::<AppSettings>(&content).unwrap_or_default(),
+        Err(_) => AppSettings::default(),
+    }
+}
+
+pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
+    let path = settings_path(app).ok_or_else(|| "Diretório AppData indisponível".to_string())?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Falha ao criar pasta de config: {e}"))?;
+    }
+    let json = serde_json::to_string_pretty(settings)
+        .map_err(|e| format!("Falha ao serializar config: {e}"))?;
+    fs::write(&path, json).map_err(|e| format!("Falha ao salvar settings.json: {e}"))?;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn resolve_effective_theme(theme: &str) -> String {
+    if theme == "smoked" || theme == "crystal" {
+        return theme.to_string();
+    }
+
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+
+    let mut value: u32 = 0;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut value as *mut u32 as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+    };
+
+    if status.is_ok() && value == 1 {
+        "crystal".to_string()
+    } else {
+        "smoked".to_string()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn resolve_effective_theme(theme: &str) -> String {
+    if theme == "crystal" {
+        "crystal".to_string()
+    } else {
+        "smoked".to_string()
+    }
+}

@@ -1,0 +1,301 @@
+import {
+    ArrowDownToLine,
+    ChevronLeft,
+    ChevronRight,
+    File,
+    FileArchive,
+    FileCode2,
+    FileText,
+    Film,
+    Folder,
+    Image,
+    Music,
+    X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
+
+function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
+    const props = {
+        size: 16,
+        strokeWidth: 1.6,
+        className: "shrink-0",
+        style: { color: "var(--ink-secondary)" },
+    };
+
+    switch (kind) {
+        case "image":
+            return <Image {...props} />;
+        case "pdf":
+        case "doc":
+            return <FileText {...props} />;
+        case "code":
+            return <FileCode2 {...props} />;
+        case "archive":
+            return <FileArchive {...props} />;
+        case "audio":
+            return <Music {...props} />;
+        case "video":
+            return <Film {...props} />;
+        case "folder":
+            return <Folder {...props} />;
+        default:
+            return <File {...props} />;
+    }
+}
+
+export function ShelfModule() {
+    const items = useShelfStore((s) => s.items);
+    const isDragOver = useShelfStore((s) => s.isDragOver);
+    const notice = useShelfStore((s) => s.notice);
+    const removeItem = useShelfStore((s) => s.removeItem);
+    const clear = useShelfStore((s) => s.clear);
+    const startDragOut = useShelfStore((s) => s.startDragOut);
+    const revealInExplorer = useShelfStore((s) => s.revealInExplorer);
+
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const dragOriginRef = useRef<{ x: number; y: number; paths: string[] } | null>(null);
+    const [canScrollLeft, setCanScrollLeft] = useState(false);
+    const [canScrollRight, setCanScrollRight] = useState(false);
+
+    const syncScrollIndicators = useCallback(() => {
+        const el = scrollRef.current;
+        if (!el) {
+            setCanScrollLeft(false);
+            setCanScrollRight(false);
+            return;
+        }
+        setCanScrollLeft(el.scrollLeft > 2);
+        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    }, []);
+
+    useEffect(() => {
+        syncScrollIndicators();
+    }, [items.length, isDragOver, syncScrollIndicators]);
+
+    const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+        const el = scrollRef.current;
+        if (!el || el.scrollWidth <= el.clientWidth) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (delta !== 0) {
+            e.preventDefault();
+            el.scrollLeft += delta;
+            syncScrollIndicators();
+        }
+    };
+
+    const scrollByStep = (direction: -1 | 1) => {
+        const el = scrollRef.current;
+        if (!el) return;
+        el.scrollBy({ left: direction * 168, behavior: "smooth" });
+    };
+
+    const armNativeDrag = (e: React.MouseEvent, paths: string[]) => {
+        if (e.button !== 0) return;
+        if ((e.target as HTMLElement).closest("[data-no-drag]")) return;
+
+        dragOriginRef.current = { x: e.clientX, y: e.clientY, paths };
+
+        const onMove = (moveEvent: MouseEvent) => {
+            const origin = dragOriginRef.current;
+            if (!origin) return;
+            const dx = moveEvent.clientX - origin.x;
+            const dy = moveEvent.clientY - origin.y;
+            if (Math.hypot(dx, dy) >= 5) {
+                dragOriginRef.current = null;
+                cleanup();
+                void startDragOut(origin.paths);
+            }
+        };
+
+        const onUp = () => {
+            dragOriginRef.current = null;
+            cleanup();
+        };
+
+        const cleanup = () => {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+        };
+
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+    };
+
+    const statusText = (() => {
+        if (notice) return notice;
+        if (items.length === 0) return "0 arquivos na bandeja";
+        if (items.length === 1) return "1 arquivo · arraste para outro app";
+        return `${items.length} arquivos · role ou arraste`;
+    })();
+
+    const handleCardDoubleClick = (item: ShelfItem) => {
+        void revealInExplorer(item);
+    };
+
+    return (
+        <div className="flex h-full w-full flex-col justify-between">
+            <div data-layer="body" className="relative h-14 w-full">
+                {items.length === 0 || isDragOver ? (
+                    <div
+                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[10px] transition-[background-color,border-color] duration-150"
+                        style={{
+                            background: isDragOver ? "var(--surface-elevated)" : "var(--surface-subtle)",
+                            border: `1px solid ${isDragOver ? "var(--rim-top)" : "var(--rim-base)"}`,
+                        }}
+                    >
+                        <ArrowDownToLine
+                            size={15}
+                            strokeWidth={1.6}
+                            style={{
+                                color: isDragOver ? "var(--ink-primary)" : "var(--ink-tertiary)",
+                            }}
+                        />
+                        <p
+                            className="text-[12px] leading-none"
+                            style={{
+                                color: isDragOver ? "var(--ink-primary)" : "var(--ink-secondary)",
+                            }}
+                        >
+                            {isDragOver ? "Solte para estacionar na bandeja" : "Arraste arquivos até aqui"}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="relative h-full w-full">
+                        <div
+                            ref={scrollRef}
+                            onWheel={handleWheel}
+                            onScroll={syncScrollIndicators}
+                            className="shelf-scroll flex h-full w-full items-center gap-2 overflow-x-auto"
+                        >
+                            {items.map((item) => (
+                                <div
+                                    key={item.id}
+                                    onMouseDown={(e) => armNativeDrag(e, [item.path])}
+                                    onDoubleClick={() => handleCardDoubleClick(item)}
+                                    title={`${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`}
+                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,border-color] duration-150 hover:bg-(--surface-elevated) active:cursor-grabbing"
+                                    style={{
+                                        background: "var(--surface-subtle)",
+                                        border: "1px solid var(--rim-base)",
+                                    }}
+                                >
+                                    <FileKindIcon kind={item.kind} />
+
+                                    <div className="min-w-0 flex-1 pr-3">
+                                        <p
+                                            className="truncate text-[12px] leading-tight font-medium"
+                                            style={{ color: "var(--ink-primary)" }}
+                                        >
+                                            {item.name}
+                                        </p>
+                                        <p
+                                            className="mt-0.5 truncate tabular-nums text-[11px] leading-tight"
+                                            style={{ color: "var(--ink-tertiary)" }}
+                                        >
+                                            {item.sizeLabel}
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        data-no-drag
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            removeItem(item.id);
+                                        }}
+                                        aria-label={`Remover ${item.name}`}
+                                        className="absolute top-1.5 right-1.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color] duration-150 outline-none group-hover:opacity-100 hover:bg-(--surface-hover)"
+                                        style={{ color: "var(--ink-secondary)" }}
+                                    >
+                                        <X size={11} strokeWidth={1.8} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+
+                        {canScrollLeft && (
+                            <button
+                                type="button"
+                                data-no-drag
+                                onClick={() => scrollByStep(-1)}
+                                aria-label="Rolar arquivos para a esquerda"
+                                className="absolute top-1/2 left-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
+                                style={{
+                                    background: "var(--surface-glass)",
+                                    border: "1px solid var(--rim-base)",
+                                    color: "var(--ink-primary)",
+                                }}
+                            >
+                                <ChevronLeft size={13} strokeWidth={1.8} />
+                            </button>
+                        )}
+
+                        {canScrollRight && (
+                            <button
+                                type="button"
+                                data-no-drag
+                                onClick={() => scrollByStep(1)}
+                                aria-label="Rolar arquivos para a direita"
+                                className="absolute top-1/2 right-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
+                                style={{
+                                    background: "var(--surface-glass)",
+                                    border: "1px solid var(--rim-base)",
+                                    color: "var(--ink-primary)",
+                                }}
+                            >
+                                <ChevronRight size={13} strokeWidth={1.8} />
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
+
+            <div data-layer="footer" className="flex h-8 w-full items-center justify-between gap-2">
+                <span
+                    className="min-w-0 truncate tabular-nums text-[11px] leading-none"
+                    style={{
+                        color: notice ? "var(--ink-primary)" : "var(--ink-tertiary)",
+                    }}
+                >
+                    {statusText}
+                </span>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {items.length > 1 && (
+                        <button
+                            type="button"
+                            onMouseDown={(e) =>
+                                armNativeDrag(
+                                    e,
+                                    items.map((i) => i.path),
+                                )
+                            }
+                            title="Segure e arraste todos os arquivos para outro aplicativo"
+                            className="flex h-7 cursor-grab items-center rounded-full px-3 text-[11px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97] active:cursor-grabbing"
+                            style={{
+                                background: "var(--btn-primary-bg)",
+                                color: "var(--btn-primary-fg)",
+                            }}
+                        >
+                            Arrastar todos
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={items.length === 0}
+                        onClick={clear}
+                        className="flex h-7 items-center rounded-full px-3 text-[11px] leading-none font-medium transition-[background-color,opacity,transform] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.97] disabled:opacity-40"
+                        style={{
+                            background: "var(--surface-elevated)",
+                            color: "var(--ink-secondary)",
+                        }}
+                    >
+                        Limpar
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

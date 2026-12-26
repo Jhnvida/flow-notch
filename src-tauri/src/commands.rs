@@ -1,6 +1,9 @@
 use crate::media::{MediaCommand, MediaController, MediaState};
-use crate::windows::IslandBoundsState;
-use tauri::State;
+use crate::settings::{self, AppSettings, MonitorInfo, SettingsState};
+use crate::shelf::{self, ShelfItem};
+use crate::windows::{self, IslandBoundsState};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_autostart::ManagerExt;
 
 #[tauri::command]
 pub fn ping() -> &'static str {
@@ -45,4 +48,87 @@ pub fn media_previous(media: State<'_, MediaController>) -> Result<(), String> {
 #[tauri::command]
 pub fn media_seek(position_secs: f64, media: State<'_, MediaController>) -> Result<(), String> {
     media.send(MediaCommand::Seek(position_secs))
+}
+
+#[tauri::command]
+pub fn shelf_inspect_files(paths: Vec<String>) -> Vec<ShelfItem> {
+    shelf::inspect_files(paths)
+}
+
+#[tauri::command]
+pub fn shelf_validate_paths(paths: Vec<String>) -> Vec<String> {
+    shelf::filter_existing_paths(paths)
+}
+
+#[tauri::command]
+pub fn shelf_reveal_in_explorer(path: String) -> Result<(), String> {
+    shelf::reveal_in_explorer(&path)
+}
+
+#[tauri::command]
+pub fn settings_get(app: AppHandle, state: State<'_, SettingsState>) -> AppSettings {
+    let mut current = state.0.lock().map(|s| s.clone()).unwrap_or_default();
+
+    if let Ok(enabled) = app.autolaunch().is_enabled() {
+        current.autostart = enabled;
+    }
+
+    current
+}
+
+#[tauri::command]
+pub fn settings_get_effective_theme(state: State<'_, SettingsState>) -> String {
+    let theme = state
+        .0
+        .lock()
+        .map(|s| s.theme.clone())
+        .unwrap_or_else(|_| "smoked".to_string());
+    settings::resolve_effective_theme(&theme)
+}
+
+#[tauri::command]
+pub fn settings_list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
+    match app.get_webview_window("main") {
+        Some(win) => windows::list_monitors(&win),
+        None => Vec::new(),
+    }
+}
+
+#[tauri::command]
+pub fn settings_update(
+    app: AppHandle,
+    new_settings: AppSettings,
+    state: State<'_, SettingsState>,
+) -> Result<AppSettings, String> {
+    let mut normalized = new_settings;
+    normalized.top_margin = normalized.top_margin.clamp(0.0, 48.0);
+
+    if normalized.autostart {
+        let _ = app.autolaunch().enable();
+    } else {
+        let _ = app.autolaunch().disable();
+    }
+
+    {
+        let mut guard = state
+            .0
+            .lock()
+            .map_err(|_| "Falha ao atualizar preferências".to_string())?;
+        *guard = normalized.clone();
+    }
+    settings::save_settings(&app, &normalized)?;
+
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = windows::position_on_monitor(
+            &main_win,
+            normalized.monitor_index,
+            normalized.top_margin,
+        );
+    }
+
+    let effective_theme = settings::resolve_effective_theme(&normalized.theme);
+    let _ = app.emit("settings://changed", &normalized);
+    let _ = app.emit("settings://theme-changed", effective_theme);
+
+    Ok(normalized)
 }
