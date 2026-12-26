@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { useFocusStore } from "./useFocusStore";
-import { useIslandStore } from "./useIslandStore";
+import { syncCompactSource } from "./syncCompactSource";
 
 export interface MediaPayload {
     hasSession: boolean;
@@ -60,17 +59,7 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
 
     applyState: (payload) => {
         set(payload);
-
-        const focusStatus = useFocusStore.getState().status;
-        const island = useIslandStore.getState();
-
-        if (payload.hasSession && payload.title.length > 0) {
-            if (focusStatus !== "running") {
-                island.setCompactSource("media");
-            }
-        } else if (island.compactSource === "media") {
-            island.setCompactSource(focusStatus === "running" || focusStatus === "paused" ? "focus" : null);
-        }
+        syncCompactSource();
     },
 
     playPause: () => {

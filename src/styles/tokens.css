@@ -1,48 +1,50 @@
 :root,
 [data-theme="smoked"] {
-    --surface-glass: rgba(14, 15, 19, 0.62);
-    --surface-elevated: rgba(255, 255, 255, 0.1);
-    --surface-subtle: rgba(255, 255, 255, 0.045);
-    --surface-hover: rgba(255, 255, 255, 0.15);
+    --surface-glass: rgba(14, 15, 20, 0.84);
+    --surface-glass-deep: rgba(10, 11, 16, 0.9);
+    --surface-elevated: rgba(255, 255, 255, 0.12);
+    --surface-subtle: rgba(255, 255, 255, 0.055);
+    --surface-hover: rgba(255, 255, 255, 0.17);
 
-    --rim-top: rgba(255, 255, 255, 0.28);
-    --rim-base: rgba(255, 255, 255, 0.1);
-    --specular-cursor: rgba(255, 255, 255, 0.11);
+    --rim-top: rgba(255, 255, 255, 0.3);
+    --rim-base: rgba(255, 255, 255, 0.12);
+    --specular-cursor: rgba(255, 255, 255, 0.12);
 
-    --ink-primary: rgba(255, 255, 255, 0.96);
-    --ink-secondary: rgba(255, 255, 255, 0.6);
-    --ink-tertiary: rgba(255, 255, 255, 0.4);
+    --ink-primary: rgba(255, 255, 255, 0.97);
+    --ink-secondary: rgba(255, 255, 255, 0.68);
+    --ink-tertiary: rgba(255, 255, 255, 0.46);
 
     --btn-primary-bg: rgba(255, 255, 255, 0.95);
     --btn-primary-fg: #0e0f13;
     --btn-primary-hover: #ffffff;
 
-    --shadow-island: 0 16px 40px -8px rgba(0, 0, 0, 0.52), 0 2px 10px -2px rgba(0, 0, 0, 0.34);
-    --glass-blur: 56px;
-    --glass-saturate: 190%;
+    --shadow-island: 0 12px 24px -8px rgba(0, 0, 0, 0.46), 0 3px 10px -2px rgba(0, 0, 0, 0.28);
+    --glass-blur: 72px;
+    --glass-saturate: 210%;
 }
 
 [data-theme="crystal"] {
-    --surface-glass: rgba(248, 249, 252, 0.66);
-    --surface-elevated: rgba(255, 255, 255, 0.78);
-    --surface-subtle: rgba(15, 23, 42, 0.045);
-    --surface-hover: rgba(15, 23, 42, 0.08);
+    --surface-glass: rgba(246, 248, 252, 0.86);
+    --surface-glass-deep: rgba(238, 241, 248, 0.92);
+    --surface-elevated: rgba(255, 255, 255, 0.84);
+    --surface-subtle: rgba(15, 23, 42, 0.055);
+    --surface-hover: rgba(15, 23, 42, 0.09);
 
-    --rim-top: rgba(255, 255, 255, 0.96);
-    --rim-base: rgba(15, 23, 42, 0.11);
-    --specular-cursor: rgba(255, 255, 255, 0.48);
+    --rim-top: rgba(255, 255, 255, 0.98);
+    --rim-base: rgba(15, 23, 42, 0.13);
+    --specular-cursor: rgba(255, 255, 255, 0.52);
 
-    --ink-primary: rgba(15, 18, 24, 0.94);
-    --ink-secondary: rgba(15, 18, 24, 0.58);
-    --ink-tertiary: rgba(15, 18, 24, 0.4);
+    --ink-primary: rgba(15, 18, 24, 0.95);
+    --ink-secondary: rgba(15, 18, 24, 0.64);
+    --ink-tertiary: rgba(15, 18, 24, 0.44);
 
     --btn-primary-bg: rgba(15, 18, 24, 0.92);
     --btn-primary-fg: #f8f9fc;
     --btn-primary-hover: #0f1218;
 
-    --shadow-island: 0 16px 40px -8px rgba(15, 23, 42, 0.2), 0 2px 10px -2px rgba(15, 23, 42, 0.1);
-    --glass-blur: 56px;
-    --glass-saturate: 190%;
+    --shadow-island: 0 10px 22px -8px rgba(15, 23, 42, 0.18), 0 2px 8px -2px rgba(15, 23, 42, 0.1);
+    --glass-blur: 72px;
+    --glass-saturate: 210%;
 }
 
 :root {
@@ -66,13 +68,29 @@
 }
 
 .liquid-glass {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 42%), var(--surface-glass);
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 38%, rgba(255, 255, 255, 0) 65%),
+        linear-gradient(180deg, var(--surface-glass) 0%, var(--surface-glass-deep) 100%);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     border: 1px solid var(--rim-base);
     border-top-color: var(--rim-top);
     box-shadow:
         var(--shadow-island),
+        inset 0 1px 0 0 var(--rim-top),
+        inset 0 -1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.liquid-glass-panel {
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, rgba(255, 255, 255, 0) 65%),
+        linear-gradient(180deg, var(--surface-glass) 0%, var(--surface-glass-deep) 100%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    border: 1px solid var(--rim-base);
+    border-top-color: var(--rim-top);
+    box-shadow:
+        0 10px 24px -6px rgba(0, 0, 0, 0.42),
         inset 0 1px 0 0 var(--rim-top);
 }
 
@@ -88,20 +106,4 @@
 
 .shelf-scroll::-webkit-scrollbar {
     display: none;
-}
-
-@keyframes flow-sound-bar {
-    0%,
-    100% {
-        transform: scaleY(0.28);
-    }
-    50% {
-        transform: scaleY(1);
-    }
-}
-
-.sound-bar {
-    transform-origin: bottom center;
-    animation: flow-sound-bar 0.9s ease-in-out infinite;
-    will-change: transform;
 }

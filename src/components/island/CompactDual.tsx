@@ -1,0 +1,76 @@
+import { formatTimeMs, useFocusStore } from "../../stores/useFocusStore";
+import { useMediaStore } from "../../stores/useMediaStore";
+import { CircularProgress } from "../modules/focus/CircularProgress";
+
+export function CompactDual() {
+    const title = useMediaStore((s) => s.title);
+    const thumbnail = useMediaStore((s) => s.thumbnail);
+    const isPlaying = useMediaStore((s) => s.isPlaying);
+    const audioLevels = useMediaStore((s) => s.audioLevels);
+
+    const focusStatus = useFocusStore((s) => s.status);
+    const durationMs = useFocusStore((s) => s.durationMs);
+    const remainingMs = useFocusStore((s) => s.remainingMs);
+
+    const remainingProgress = durationMs > 0 ? Math.min(1, Math.max(0, remainingMs / durationMs)) : 0;
+
+    return (
+        <div className="flex h-full w-full items-center justify-between gap-2.5 px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+                {thumbnail && (
+                    <img
+                        src={thumbnail}
+                        alt=""
+                        className="h-5 w-5 shrink-0 rounded-[5px] object-cover"
+                        style={{ border: "1px solid var(--rim-base)" }}
+                    />
+                )}
+                <span
+                    className="truncate text-[12px] leading-[1.2] font-medium tracking-[-0.01em]"
+                    style={{ color: "var(--ink-primary)" }}
+                >
+                    {title}
+                </span>
+            </div>
+
+            <span aria-hidden="true" className="h-3.5 w-px shrink-0" style={{ background: "var(--rim-base)" }} />
+
+            <div className="flex shrink-0 items-center gap-2">
+                <CircularProgress
+                    progress={remainingProgress}
+                    size={16}
+                    strokeWidth={2}
+                    muted={focusStatus === "paused"}
+                />
+
+                <span
+                    className="tabular-nums text-[12px] leading-[1.2] font-medium tracking-[-0.02em]"
+                    style={{
+                        color: focusStatus === "paused" ? "var(--ink-secondary)" : "var(--ink-primary)",
+                    }}
+                >
+                    {formatTimeMs(remainingMs)}
+                </span>
+
+                <div aria-hidden="true" className="flex h-[13px] shrink-0 items-center gap-0.5">
+                    {audioLevels.slice(0, 3).map((level, idx) => {
+                        const scaleY = isPlaying ? Math.max(0.2, Math.min(1, level)) : 0.2;
+                        return (
+                            <span
+                                key={idx}
+                                className="block h-full w-0.5 rounded-full transition-transform duration-75 ease-out"
+                                style={{
+                                    background: "var(--ink-primary)",
+                                    opacity: isPlaying ? 0.85 : 0.3,
+                                    transformOrigin: "center center",
+                                    transform: `scaleY(${scaleY.toFixed(3)})`,
+                                    willChange: "transform",
+                                }}
+                            />
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
+    );
+}

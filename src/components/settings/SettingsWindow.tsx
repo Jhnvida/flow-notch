@@ -1,8 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Keyboard, Monitor, Moon, Power, SlidersHorizontal, Sun, TvMinimalPlay, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+    ChevronLeft,
+    ChevronRight,
+    Monitor,
+    Moon,
+    Power,
+    SlidersHorizontal,
+    Sun,
+    TvMinimalPlay,
+    X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { DEFAULT_GLOBAL_SHORTCUT, type ShortcutStatus } from "../../utils/shortcuts";
+import { ShortcutRecorder } from "./ShortcutRecorder";
 
 interface AppSettings {
     theme: "smoked" | "crystal" | "system";
@@ -64,21 +76,107 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (nex
     );
 }
 
+function MarginSlider({
+    value,
+    min = 0,
+    max = 32,
+    onChange,
+}: {
+    value: number;
+    min?: number;
+    max?: number;
+    onChange: (next: number) => void;
+}) {
+    const trackRef = useRef<HTMLDivElement>(null);
+    const draggingRef = useRef(false);
+
+    const computeValue = (clientX: number) => {
+        const el = trackRef.current;
+        if (!el) return value;
+        const rect = el.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        return Math.round(min + ratio * (max - min));
+    };
+
+    const pct = ((value - min) / (max - min)) * 100;
+
+    return (
+        <div
+            ref={trackRef}
+            role="slider"
+            aria-label="Margem superior"
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuenow={value}
+            onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                draggingRef.current = true;
+                onChange(computeValue(e.clientX));
+            }}
+            onPointerMove={(e) => {
+                if (!draggingRef.current) return;
+                onChange(computeValue(e.clientX));
+            }}
+            onPointerUp={() => {
+                draggingRef.current = false;
+            }}
+            className="relative flex h-5 w-full cursor-pointer items-center"
+        >
+            <div className="relative h-1 w-full rounded-full" style={{ background: "var(--surface-elevated)" }}>
+                <div
+                    className="h-full rounded-full"
+                    style={{
+                        width: `${pct}%`,
+                        background: "var(--ink-primary)",
+                    }}
+                />
+            </div>
+            <span
+                className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-sm"
+                style={{
+                    left: `${pct}%`,
+                    background: "var(--btn-primary-bg)",
+                    border: "1px solid var(--rim-top)",
+                }}
+            />
+        </div>
+    );
+}
+
 export function SettingsWindow() {
     const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
     const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
     const [effectiveTheme, setEffectiveTheme] = useState<"smoked" | "crystal">("smoked");
+    const [shortcutStatus, setShortcutStatus] = useState<ShortcutStatus>({
+        configured: DEFAULT_GLOBAL_SHORTCUT,
+        registered: true,
+        suspended: false,
+        error: null,
+        conflict: false,
+    });
+    const isRecordingShortcutRef = useRef(false);
 
     useEffect(() => {
+        let cancelled = false;
         let unlistenSettings: (() => void) | undefined;
         let unlistenTheme: (() => void) | undefined;
+        let unlistenShortcut: (() => void) | undefined;
 
         invoke<AppSettings>("settings_get")
-            .then((loaded) => setSettings(loaded))
+            .then((loaded) => {
+                if (!cancelled) setSettings(loaded);
+            })
+            .catch(() => {});
+
+        invoke<ShortcutStatus>("shortcut_get_status")
+            .then((status) => {
+                if (!cancelled) setShortcutStatus(status);
+            })
             .catch(() => {});
 
         invoke<string>("settings_get_effective_theme")
             .then((t) => {
+                if (cancelled) return;
                 const resolved = t === "crystal" ? "crystal" : "smoked";
                 setEffectiveTheme(resolved);
                 document.documentElement.setAttribute("data-theme", resolved);
@@ -86,14 +184,20 @@ export function SettingsWindow() {
             .catch(() => {});
 
         invoke<MonitorInfo[]>("settings_list_monitors")
-            .then((list) => setMonitors(list))
+            .then((list) => {
+                if (!cancelled) setMonitors(list);
+            })
             .catch(() => {});
 
         listen<AppSettings>("settings://changed", (event) => {
             setSettings(event.payload);
         })
             .then((fn) => {
-                unlistenSettings = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenSettings = fn;
+                }
             })
             .catch(() => {});
 
@@ -103,20 +207,38 @@ export function SettingsWindow() {
             document.documentElement.setAttribute("data-theme", resolved);
         })
             .then((fn) => {
-                unlistenTheme = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenTheme = fn;
+                }
+            })
+            .catch(() => {});
+
+        listen<ShortcutStatus>("shortcut://status-changed", (event) => {
+            setShortcutStatus(event.payload);
+        })
+            .then((fn) => {
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenShortcut = fn;
+                }
             })
             .catch(() => {});
 
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && !isRecordingShortcutRef.current) {
                 void getCurrentWebviewWindow().close();
             }
         };
         window.addEventListener("keydown", onKeyDown);
 
         return () => {
+            cancelled = true;
             unlistenSettings?.();
             unlistenTheme?.();
+            unlistenShortcut?.();
             window.removeEventListener("keydown", onKeyDown);
         };
     }, []);
@@ -131,70 +253,77 @@ export function SettingsWindow() {
         void getCurrentWebviewWindow().close();
     };
 
-    const optionBg = effectiveTheme === "crystal" ? "#f4f5f8" : "#14151a";
+    const currentMonitor = monitors.find((m) => m.index === settings.monitorIndex) ?? monitors[0];
+
+    const cycleMonitor = (dir: -1 | 1) => {
+        if (monitors.length <= 1) return;
+        const pos = monitors.findIndex((m) => m.index === settings.monitorIndex);
+        const nextIdx = ((pos === -1 ? 0 : pos) + dir + monitors.length) % monitors.length;
+        update({ monitorIndex: monitors[nextIdx].index });
+    };
 
     return (
-        <div className="flex h-full w-full items-center justify-center p-2">
+        <div className="flex h-full w-full items-center justify-center p-6">
             <div
-                className="liquid-glass flex h-full w-full flex-col justify-between rounded-[20px] p-5"
+                className="liquid-glass-panel flex h-full w-full flex-col justify-between rounded-[20px] p-5"
                 style={{ color: "var(--ink-primary)" }}
             >
-                <div className="space-y-4">
-                    <div
-                        data-tauri-drag-region
-                        className="flex cursor-grab items-start justify-between gap-3 active:cursor-grabbing"
-                    >
-                        <div data-tauri-drag-region>
-                            <h1
-                                data-tauri-drag-region
-                                className="text-[15px] leading-tight font-semibold tracking-[-0.015em]"
-                            >
-                                Configurações
-                            </h1>
-                            <p
-                                data-tauri-drag-region
-                                className="mt-1 text-[12px]"
-                                style={{ color: "var(--ink-secondary)" }}
-                            >
-                                Aparência, posicionamento e comportamento da ilha.
-                            </p>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            aria-label="Fechar configurações"
-                            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
-                            style={{
-                                background: "var(--surface-elevated)",
-                                color: "var(--ink-secondary)",
-                            }}
+                <div
+                    data-tauri-drag-region
+                    className="flex cursor-grab items-center justify-between gap-3 pb-4 active:cursor-grabbing"
+                >
+                    <div data-tauri-drag-region>
+                        <h1
+                            data-tauri-drag-region
+                            className="text-[15px] leading-none font-semibold tracking-[-0.015em]"
                         >
-                            <X size={13} strokeWidth={1.8} />
-                        </button>
+                            Configurações
+                        </h1>
+                        <p
+                            data-tauri-drag-region
+                            className="mt-1.5 text-[11px] leading-none"
+                            style={{ color: "var(--ink-tertiary)" }}
+                        >
+                            FlowNotch · Preferências da ilha
+                        </p>
                     </div>
 
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        aria-label="Fechar configurações"
+                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
+                        style={{
+                            background: "var(--surface-elevated)",
+                            color: "var(--ink-secondary)",
+                        }}
+                    >
+                        <X size={13} strokeWidth={1.8} />
+                    </button>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-center gap-3.5">
                     <section
-                        className="space-y-3 rounded-xl p-3.5"
+                        className="rounded-xl px-4 py-3.5"
                         style={{
                             background: "var(--surface-subtle)",
                             border: "1px solid var(--rim-base)",
                         }}
                     >
                         <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 {effectiveTheme === "crystal" ? (
                                     <Sun size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
                                 ) : (
                                     <Moon size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
                                 )}
-                                <span className="text-[12px] font-medium">Tema do vidro</span>
+                                <span className="text-[12px] font-medium">Tema</span>
                             </div>
 
                             <div
                                 role="group"
                                 aria-label="Tema do vidro"
-                                className="inline-flex h-7.5 items-center rounded-full p-0.75"
+                                className="inline-flex h-7 items-center rounded-full p-0.75"
                                 style={{
                                     background: "var(--surface-subtle)",
                                     border: "1px solid var(--rim-base)",
@@ -207,7 +336,7 @@ export function SettingsWindow() {
                                             key={opt.id}
                                             type="button"
                                             onClick={() => update({ theme: opt.id })}
-                                            className="flex h-5.5 cursor-pointer items-center rounded-full px-2.5 text-[11px] leading-none font-medium transition-colors duration-150 outline-none"
+                                            className="flex h-5 cursor-pointer items-center rounded-full px-2.5 text-[11px] leading-none font-medium transition-colors duration-150 outline-none"
                                             style={{
                                                 background: active ? "var(--surface-elevated)" : "transparent",
                                                 color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
@@ -220,49 +349,58 @@ export function SettingsWindow() {
                             </div>
                         </div>
 
-                        <div className="h-px w-full" style={{ background: "var(--rim-base)" }} />
+                        <div className="my-3 h-px w-full" style={{ background: "var(--rim-base)" }} />
 
                         <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <Monitor size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
                                 <span className="text-[12px] font-medium">Monitor</span>
                             </div>
 
-                            <select
-                                aria-label="Monitor"
-                                value={settings.monitorIndex}
-                                onChange={(e) => update({ monitorIndex: Number(e.target.value) })}
-                                className="h-7.5 max-w-[215px] cursor-pointer rounded-lg px-2.5 text-[12px] outline-none"
-                                style={{
-                                    background: "var(--surface-elevated)",
-                                    color: "var(--ink-primary)",
-                                    border: "1px solid var(--rim-base)",
-                                }}
-                            >
-                                {monitors.length === 0 ? (
-                                    <option value={0}>Monitor principal</option>
-                                ) : (
-                                    monitors.map((m) => (
-                                        <option
-                                            key={m.index}
-                                            value={m.index}
-                                            style={{
-                                                background: optionBg,
-                                                color: "var(--ink-primary)",
-                                            }}
-                                        >
-                                            {m.label}
-                                        </option>
-                                    ))
+                            <div className="flex items-center gap-1.5">
+                                {monitors.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => cycleMonitor(-1)}
+                                        aria-label="Monitor anterior"
+                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-(--surface-hover)"
+                                        style={{ color: "var(--ink-secondary)" }}
+                                    >
+                                        <ChevronLeft size={13} strokeWidth={1.7} />
+                                    </button>
                                 )}
-                            </select>
+
+                                <span
+                                    className="max-w-[170px] truncate rounded-full px-2.5 py-1 text-[11px] leading-none font-medium"
+                                    style={{
+                                        background: "var(--surface-elevated)",
+                                        color: "var(--ink-primary)",
+                                    }}
+                                >
+                                    {currentMonitor
+                                        ? `Monitor ${currentMonitor.index + 1} · ${currentMonitor.width}×${currentMonitor.height}`
+                                        : "Principal"}
+                                </span>
+
+                                {monitors.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => cycleMonitor(1)}
+                                        aria-label="Próximo monitor"
+                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-(--surface-hover)"
+                                        style={{ color: "var(--ink-secondary)" }}
+                                    >
+                                        <ChevronRight size={13} strokeWidth={1.7} />
+                                    </button>
+                                )}
+                            </div>
                         </div>
 
-                        <div className="h-px w-full" style={{ background: "var(--rim-base)" }} />
+                        <div className="my-3 h-px w-full" style={{ background: "var(--rim-base)" }} />
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2.5">
                                     <SlidersHorizontal
                                         size={14}
                                         strokeWidth={1.6}
@@ -275,28 +413,22 @@ export function SettingsWindow() {
                                 </span>
                             </div>
 
-                            <input
-                                type="range"
-                                min={0}
-                                max={32}
-                                step={1}
+                            <MarginSlider
                                 value={Math.round(settings.topMargin)}
-                                onChange={(e) => update({ topMargin: Number(e.target.value) })}
-                                className="w-full cursor-pointer accent-current"
-                                style={{ color: "var(--ink-primary)" }}
+                                onChange={(val) => update({ topMargin: val })}
                             />
                         </div>
                     </section>
 
                     <section
-                        className="space-y-3 rounded-xl p-3.5"
+                        className="rounded-xl px-4 py-3.5"
                         style={{
                             background: "var(--surface-subtle)",
                             border: "1px solid var(--rim-base)",
                         }}
                     >
                         <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <TvMinimalPlay size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
                                 <div>
                                     <p className="text-[12px] leading-tight font-medium">Ocultar em tela cheia</p>
@@ -315,10 +447,10 @@ export function SettingsWindow() {
                             />
                         </div>
 
-                        <div className="h-px w-full" style={{ background: "var(--rim-base)" }} />
+                        <div className="my-3 h-px w-full" style={{ background: "var(--rim-base)" }} />
 
                         <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                                 <Power size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
                                 <div>
                                     <p className="text-[12px] leading-tight font-medium">Iniciar com o Windows</p>
@@ -326,7 +458,7 @@ export function SettingsWindow() {
                                         className="mt-0.5 text-[11px] leading-tight"
                                         style={{ color: "var(--ink-tertiary)" }}
                                     >
-                                        Abre em segundo plano ao ligar o computador
+                                        Abre em segundo plano ao ligar o PC
                                     </p>
                                 </div>
                             </div>
@@ -337,30 +469,26 @@ export function SettingsWindow() {
                             />
                         </div>
 
-                        <div className="h-px w-full" style={{ background: "var(--rim-base)" }} />
+                        <div className="my-3 h-px w-full" style={{ background: "var(--rim-base)" }} />
 
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
-                                <Keyboard size={14} strokeWidth={1.6} style={{ color: "var(--ink-secondary)" }} />
-                                <span className="text-[12px] font-medium">Atalho global</span>
-                            </div>
-                            <kbd
-                                className="rounded-[6px] px-2 py-1 text-[11px] leading-none font-medium"
-                                style={{
-                                    background: "var(--surface-elevated)",
-                                    color: "var(--ink-secondary)",
-                                    border: "1px solid var(--rim-base)",
-                                }}
-                            >
-                                {settings.globalShortcut}
-                            </kbd>
-                        </div>
+                        <ShortcutRecorder
+                            status={shortcutStatus}
+                            onStatusChange={(next) => {
+                                setShortcutStatus(next);
+                                setSettings((prev) => ({ ...prev, globalShortcut: next.configured }));
+                            }}
+                            onRecordingChange={(rec) => {
+                                isRecordingShortcutRef.current = rec;
+                            }}
+                        />
                     </section>
                 </div>
 
-                <p className="text-center text-[11px]" style={{ color: "var(--ink-tertiary)" }}>
-                    Alterações salvas automaticamente
-                </p>
+                <div className="pt-4 text-center">
+                    <p className="text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                        Alterações salvas automaticamente
+                    </p>
+                </div>
             </div>
         </div>
     );

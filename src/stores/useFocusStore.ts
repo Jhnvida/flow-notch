@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { playFocusChime } from "../utils/sound";
+import { syncCompactSource } from "./syncCompactSource";
 import { useIslandStore } from "./useIslandStore";
 
 export type FocusPreset = 25 | 50;
@@ -63,7 +64,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
 
     setPreset: (preset) => {
         const { focusMs } = getPresetDurationsMs(preset);
-        useIslandStore.getState().setCompactSource(null);
         set({
             preset,
             phase: "focus",
@@ -72,18 +72,19 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
+        syncCompactSource();
     },
 
     start: () => {
         const state = get();
         const baseMs = state.status === "paused" ? state.remainingMs : state.durationMs;
         const now = Date.now();
-        useIslandStore.getState().setCompactSource("focus");
         set({
             status: "running",
             remainingMs: baseMs,
             endsAt: now + baseMs,
         });
+        syncCompactSource();
     },
 
     pause: () => {
@@ -114,7 +115,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
 
     reset: () => {
         const { focusMs } = getPresetDurationsMs(get().preset);
-        useIslandStore.getState().setCompactSource(null);
         set({
             phase: "focus",
             status: "idle",
@@ -122,12 +122,12 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
+        syncCompactSource();
     },
 
     startBreak: () => {
         const { breakMs } = getPresetDurationsMs(get().preset);
         const now = Date.now();
-        useIslandStore.getState().setCompactSource("focus");
         set({
             phase: "break",
             status: "running",
@@ -135,13 +135,13 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: breakMs,
             endsAt: now + breakMs,
         });
+        syncCompactSource();
     },
 
     skipToNextFocus: () => {
         const state = get();
         const { focusMs } = getPresetDurationsMs(state.preset);
         const nextCycle = state.cycle >= state.totalCycles ? 1 : state.cycle + 1;
-        useIslandStore.getState().setCompactSource(null);
         set({
             phase: "focus",
             status: "idle",
@@ -150,6 +150,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
+        syncCompactSource();
     },
 
     toggleSound: () => set((prev) => ({ soundEnabled: !prev.soundEnabled })),
@@ -178,10 +179,10 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 remainingMs: 0,
                 endsAt: null,
             });
+            syncCompactSource();
         } else {
             const { focusMs } = getPresetDurationsMs(state.preset);
             const nextCycle = state.cycle >= state.totalCycles ? 1 : state.cycle + 1;
-            useIslandStore.getState().setCompactSource(null);
             set({
                 phase: "focus",
                 status: "idle",
@@ -190,6 +191,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 remainingMs: focusMs,
                 endsAt: null,
             });
+            syncCompactSource();
         }
     },
 }));

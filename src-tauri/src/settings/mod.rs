@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub theme: String,
     pub monitor_index: usize,
@@ -50,7 +50,8 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
         return AppSettings::default();
     };
     match fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str::<AppSettings>(&content).unwrap_or_default(),
+        Ok(content) => serde_json::from_str::<AppSettings>(content.trim_start_matches('\u{feff}'))
+            .unwrap_or_default(),
         Err(_) => AppSettings::default(),
     }
 }
@@ -102,5 +103,45 @@ pub fn resolve_effective_theme(theme: &str) -> String {
         "crystal".to_string()
     } else {
         "smoked".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persists_and_restores_custom_shortcut_in_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "flownotch-settings-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("settings.json");
+
+        let custom = AppSettings {
+            global_shortcut: "Ctrl+Shift+Space".to_string(),
+            top_margin: 14.0,
+            ..AppSettings::default()
+        };
+
+        let json = serde_json::to_string_pretty(&custom).unwrap();
+        fs::write(&path, &json).unwrap();
+
+        let reloaded: AppSettings =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(reloaded, custom);
+        assert_eq!(reloaded.global_shortcut, "Ctrl+Shift+Space");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_shortcut_field_falls_back_to_default() {
+        let partial = r#"{ "theme": "crystal", "topMargin": 10.0 }"#;
+        let parsed: AppSettings = serde_json::from_str(partial).unwrap();
+        assert_eq!(parsed.theme, "crystal");
+        assert_eq!(parsed.top_margin, 10.0);
+        assert_eq!(parsed.global_shortcut, "Alt+Shift+N");
     }
 }

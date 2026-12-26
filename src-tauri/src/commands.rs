@@ -1,6 +1,7 @@
 use crate::media::{MediaCommand, MediaController, MediaState};
 use crate::settings::{self, AppSettings, MonitorInfo, SettingsState};
 use crate::shelf::{self, ShelfItem};
+use crate::shortcuts::{self, ShortcutStatus, ShortcutValidationResult};
 use crate::windows::{self, IslandBoundsState};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -102,6 +103,7 @@ pub fn settings_update(
 ) -> Result<AppSettings, String> {
     let mut normalized = new_settings;
     normalized.top_margin = normalized.top_margin.clamp(0.0, 48.0);
+    normalized.global_shortcut = shortcuts::get_status(&app).configured;
 
     if normalized.autostart {
         let _ = app.autolaunch().enable();
@@ -131,4 +133,34 @@ pub fn settings_update(
     let _ = app.emit("settings://theme-changed", effective_theme);
 
     Ok(normalized)
+}
+
+#[tauri::command]
+pub fn shortcut_get_status(app: AppHandle) -> ShortcutStatus {
+    shortcuts::get_status(&app)
+}
+
+#[tauri::command]
+pub fn shortcut_validate(shortcut: String) -> ShortcutValidationResult {
+    shortcuts::validate_shortcut(&shortcut)
+}
+
+#[tauri::command]
+pub fn shortcut_update(app: AppHandle, shortcut: String) -> Result<ShortcutStatus, String> {
+    shortcuts::update_shortcut(&app, &shortcut).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn shortcut_reset(app: AppHandle) -> Result<ShortcutStatus, String> {
+    shortcuts::reset_shortcut(&app).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn shortcut_suspend(app: AppHandle) -> ShortcutStatus {
+    shortcuts::suspend(&app)
+}
+
+#[tauri::command]
+pub fn shortcut_resume(app: AppHandle) -> ShortcutStatus {
+    shortcuts::resume(&app)
 }

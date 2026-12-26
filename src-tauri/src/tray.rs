@@ -1,4 +1,5 @@
 use crate::settings::{self, SettingsState};
+use crate::shortcuts;
 use crate::windows::UserHiddenState;
 use std::sync::atomic::Ordering;
 use tauri::{
@@ -15,13 +16,13 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     }
 
-    WebviewWindowBuilder::new(
+    let win = WebviewWindowBuilder::new(
         app,
         "settings",
         WebviewUrl::App("index.html?window=settings".into()),
     )
     .title("FlowNotch — Configurações")
-    .inner_size(432.0, 476.0)
+    .inner_size(456.0, 584.0)
     .transparent(true)
     .decorations(false)
     .shadow(false)
@@ -29,6 +30,16 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     .maximizable(false)
     .center()
     .build()?;
+
+    let app_for_close = app.clone();
+    win.on_window_event(move |event| {
+        if matches!(
+            event,
+            tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }
+        ) {
+            let _ = shortcuts::resume(&app_for_close);
+        }
+    });
 
     Ok(())
 }

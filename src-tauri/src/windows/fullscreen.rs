@@ -69,10 +69,10 @@ pub fn start_fullscreen_watcher(
 
             let is_fullscreen = unsafe {
                 let mut d3d_full = false;
-                if let Ok(qstate) = SHQueryUserNotificationState() {
-                    if qstate == QUNS_RUNNING_D3D_FULL_SCREEN || qstate == QUNS_BUSY {
-                        d3d_full = true;
-                    }
+                if let Ok(qstate) = SHQueryUserNotificationState()
+                    && (qstate == QUNS_RUNNING_D3D_FULL_SCREEN || qstate == QUNS_BUSY)
+                {
+                    d3d_full = true;
                 }
 
                 let mut fg_full = false;

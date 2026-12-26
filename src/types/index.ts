@@ -1,6 +1,6 @@
 export type IslandState = "idle" | "compact" | "expanded";
 
-export type CompactSource = "media" | "focus" | null;
+export type CompactSource = "media" | "focus" | "both" | null;
 
 export type IslandTab = "media" | "shelf" | "focus";
 

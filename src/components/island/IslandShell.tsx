@@ -15,6 +15,7 @@ import { FocusModule } from "../modules/focus/FocusModule";
 import { CompactMedia } from "../modules/media/CompactMedia";
 import { MediaModule } from "../modules/media/MediaModule";
 import { ShelfModule } from "../modules/shelf/ShelfModule";
+import { CompactDual } from "./CompactDual";
 import { SegmentedTabs } from "./SegmentedTabs";
 
 const HOVER_INTENT_MS = 200;
@@ -60,7 +61,8 @@ export function IslandShell() {
 
     const showAlbumBackdrop =
         Boolean(mediaHasSession && mediaThumbnail) &&
-        ((state === "expanded" && activeTab === "media") || (state === "compact" && compactSource === "media"));
+        ((state === "expanded" && activeTab === "media") ||
+            (state === "compact" && (compactSource === "media" || compactSource === "both")));
 
     const clearTimers = () => {
         if (hoverTimerRef.current !== null) {
@@ -82,12 +84,13 @@ export function IslandShell() {
     }, [isFocusRunning]);
 
     useEffect(() => {
+        let cancelled = false;
         let unlistenState: (() => void) | undefined;
         let unlistenAudio: (() => void) | undefined;
 
         invoke<MediaPayload>("media_get_state")
             .then((initial) => {
-                useMediaStore.getState().applyState(initial);
+                if (!cancelled) useMediaStore.getState().applyState(initial);
             })
             .catch(() => {});
 
@@ -95,7 +98,11 @@ export function IslandShell() {
             useMediaStore.getState().applyState(event.payload);
         })
             .then((fn) => {
-                unlistenState = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenState = fn;
+                }
             })
             .catch(() => {});
 
@@ -103,23 +110,31 @@ export function IslandShell() {
             useMediaStore.getState().setAudioLevels(event.payload);
         })
             .then((fn) => {
-                unlistenAudio = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenAudio = fn;
+                }
             })
             .catch(() => {});
 
         return () => {
+            cancelled = true;
             unlistenState?.();
             unlistenAudio?.();
         };
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
         let unlistenTheme: (() => void) | undefined;
         let unlistenToggle: (() => void) | undefined;
 
         invoke<string>("settings_get_effective_theme")
             .then((resolved) => {
-                useIslandStore.getState().setTheme(resolved === "crystal" ? "crystal" : "smoked");
+                if (!cancelled) {
+                    useIslandStore.getState().setTheme(resolved === "crystal" ? "crystal" : "smoked");
+                }
             })
             .catch(() => {});
 
@@ -127,7 +142,11 @@ export function IslandShell() {
             useIslandStore.getState().setTheme(event.payload === "crystal" ? "crystal" : "smoked");
         })
             .then((fn) => {
-                unlistenTheme = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenTheme = fn;
+                }
             })
             .catch(() => {});
 
@@ -137,21 +156,31 @@ export function IslandShell() {
             if (current.state === "expanded") {
                 current.collapse();
             } else {
-                current.expand(current.compactSource ?? undefined);
+                const targetTab =
+                    current.compactSource === "media" || current.compactSource === "focus"
+                        ? current.compactSource
+                        : undefined;
+                current.expand(targetTab);
             }
         })
             .then((fn) => {
-                unlistenToggle = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenToggle = fn;
+                }
             })
             .catch(() => {});
 
         return () => {
+            cancelled = true;
             unlistenTheme?.();
             unlistenToggle?.();
         };
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
         let unlistenDragDrop: (() => void) | undefined;
 
         try {
@@ -171,12 +200,17 @@ export function IslandShell() {
                 }
             })
                 .then((fn) => {
-                    unlistenDragDrop = fn;
+                    if (cancelled) {
+                        fn();
+                    } else {
+                        unlistenDragDrop = fn;
+                    }
                 })
                 .catch(() => {});
         } catch {}
 
         return () => {
+            cancelled = true;
             unlistenDragDrop?.();
         };
     }, []);
@@ -470,6 +504,7 @@ export function IslandShell() {
     }, [dims.width, dims.height]);
 
     useEffect(() => {
+        let cancelled = false;
         let unlisten: (() => void) | undefined;
 
         listen("island://cursor-outside", () => {
@@ -498,11 +533,16 @@ export function IslandShell() {
             }
         })
             .then((fn) => {
-                unlisten = fn;
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlisten = fn;
+                }
             })
             .catch(() => {});
 
         return () => {
+            cancelled = true;
             unlisten?.();
             clearTimers();
         };
@@ -542,7 +582,8 @@ export function IslandShell() {
             }
 
             hoverTimerRef.current = window.setTimeout(() => {
-                expand(compactSource ?? undefined);
+                const targetTab = compactSource === "media" || compactSource === "focus" ? compactSource : undefined;
+                expand(targetTab);
             }, HOVER_INTENT_MS);
         }
     };
@@ -586,7 +627,8 @@ export function IslandShell() {
     const handleClick = () => {
         if (state !== "expanded") {
             clearTimers();
-            expand(compactSource ?? undefined);
+            const targetTab = compactSource === "media" || compactSource === "focus" ? compactSource : undefined;
+            expand(targetTab);
         }
     };
 
@@ -651,14 +693,15 @@ export function IslandShell() {
                 aria-hidden={state !== "compact"}
                 className="absolute inset-y-0 left-1/2 z-10 opacity-0"
                 style={{
-                    width: compactSource === "focus" ? 116 : 240,
-                    marginLeft: compactSource === "focus" ? -58 : -120,
+                    width: compactSource === "focus" ? 116 : compactSource === "both" ? 296 : 240,
+                    marginLeft: compactSource === "focus" ? -58 : compactSource === "both" ? -148 : -120,
                     pointerEvents: state === "compact" ? "auto" : "none",
                     willChange: "opacity, filter",
                 }}
             >
                 {compactSource === "focus" && <CompactFocus />}
                 {compactSource === "media" && <CompactMedia />}
+                {compactSource === "both" && <CompactDual />}
             </div>
 
             <div

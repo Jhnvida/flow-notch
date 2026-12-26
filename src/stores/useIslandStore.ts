@@ -14,6 +14,9 @@ export function getIslandDimensions(
         if (compactSource === "focus") {
             return { width: 116, height: 34, borderRadius: 17 };
         }
+        if (compactSource === "both") {
+            return { width: 296, height: 36, borderRadius: 18 };
+        }
         return { width: 240, height: 36, borderRadius: 18 };
     }
 

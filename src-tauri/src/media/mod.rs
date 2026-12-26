@@ -148,21 +148,21 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     return default_session;
                 }
 
-                if let Ok(sessions) = mgr.GetSessions() {
-                    if let Ok(count) = sessions.Size() {
-                        for idx in 0..count {
-                            if let Ok(sess) = sessions.GetAt(idx) {
-                                let is_playing = sess
-                                    .GetPlaybackInfo()
-                                    .ok()
-                                    .and_then(|i| i.PlaybackStatus().ok())
-                                    .map(|st| {
-                                        st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
-                                    })
-                                    .unwrap_or(false);
-                                if is_playing {
-                                    return Some(sess);
-                                }
+                if let Ok(sessions) = mgr.GetSessions()
+                    && let Ok(count) = sessions.Size()
+                {
+                    for idx in 0..count {
+                        if let Ok(sess) = sessions.GetAt(idx) {
+                            let is_playing = sess
+                                .GetPlaybackInfo()
+                                .ok()
+                                .and_then(|i| i.PlaybackStatus().ok())
+                                .map(|st| {
+                                    st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                                })
+                                .unwrap_or(false);
+                            if is_playing {
+                                return Some(sess);
                             }
                         }
                     }
