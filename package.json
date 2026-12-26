@@ -1,7 +1,9 @@
 {
     "name": "flow-notch",
     "private": true,
-    "version": "0.1.0",
+    "version": "1.0.0",
+    "description": "Liquid Glass floating productivity island for Windows (SMTC Media, File Shelf, Pomodoro Focus)",
+    "license": "MIT",
     "type": "module",
     "scripts": {
         "dev": "vite",
