@@ -1,4 +1,4 @@
-# FlowNotch — Design System & Especificação Visual (`v2.2`)
+# FlowNotch — Design System & Especificação Visual (`v2.3`)
 
 > **Fonte central de verdade** para o design implementado do **FlowNotch** (Windows 10/11).
 > Este documento reflete exatamente os tokens, medidas, componentes e animações ativos no código-fonte. **Toda evolução visual futura deve atualizar este arquivo simultaneamente.**
@@ -27,11 +27,11 @@ Fonte: `src/stores/useIslandStore.ts`, `src-tauri/tauri.conf.json`, `src-tauri/s
 
 | Estado                               |  Largura × Altura  | `border-radius`  | Observação                                                                                                                                       |
 | :----------------------------------- | :----------------: | :--------------: | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Janela Tauri (`main`)**            |   `440 × 210 px`   |        —         | Área transparente máxima fixa no topo central (`6px` de margem lógica superior)                                                                  |
-| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ fora do retângulo real                                                                        |
+| **Janela Tauri (`main`)**            |   `480 × 244 px`   |        —         | Área transparente fixa (`p-5` interno) ancorável nos **8 pontos magnéticos** respeitando `rcWork` (Barra de Tarefas)                             |
+| **Repouso (`idle`)**                 |   `104 × 24 px`    | `12px` (`h / 2`) | Cápsula 100% vazia, discreta e com _click-through_ dinâmico adaptado à âncora ativa                                                              |
 | **Compacto — Mídia**                 |   `240 × 36 px`    | `18px` (`h / 2`) | **2 lados centralizados (`inset-y-0`):** esquerda com capa `20×20` + título; direita com 4 sound bars crescendo do centro em tempo real (WASAPI) |
 | **Compacto — Foco**                  |   `116 × 34 px`    | `17px` (`h / 2`) | **2 lados proporcionais:** esquerda com `CircularProgress` (`18×18px`, centro vazio); direita com contador `tabular-nums`                        |
-| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`20px`**    | **Altura e largura unificadas nas 3 abas** (arredondamento contido e arquitetônico)                                                              |
+| **Expandido (Mídia / Shelf / Foco)** | **`400 × 176 px`** |    **`14px`**    | **Altura e largura unificadas nas 3 abas** (arredondamento arquitetônico preciso; seções internas `10px`; cards/alertas `8px`)                   |
 
 ### Arquitetura Interna de 3 Zonas Fixas (Estado Expandido)
 
@@ -125,10 +125,11 @@ Fonte: `src/styles/tokens.css` (ativado via `data-theme="smoked"` ou `data-theme
 - **Elevação (`--shadow-island`):**
     - _Smoked:_ `0 14px 36px -6px rgba(0, 0, 0, 0.48), 0 2px 10px -2px rgba(0, 0, 0, 0.32)`
     - _Crystal:_ `0 14px 36px -6px rgba(15, 23, 42, 0.18), 0 2px 10px -2px rgba(15, 23, 42, 0.10)`
-- **Escala de Raios:**
-    - Cápsulas e botões/controles segmentados: `rounded-full` (ou `h / 2` numérico quando animado via GSAP: `12px` em `idle`, `18px` em `compact`).
-    - Container expandido: `20px` (`--radius-expanded`) — mais sofisticado e alinhado ao Windows 11.
-    - Elementos internos (capa real de álbum, superfície do Shelf, cards de arquivo): `10px` (`--radius-inner`).
+- **Escala de Raios (`v2.3`):**
+    - Cápsulas e botões/controles segmentados: `rounded-full` (ou `h / 2` numérico quando animado via GSAP: `12px` em `idle`, `17px`/`18px` em `compact`).
+    - Container expandido e painel externo de Configurações: **`14px`** (`--radius-expanded`).
+    - Seções internas das Configurações: **`10px`**.
+    - Cards do File Shelf, dropzone e banners de alerta: **`8px`** (`--radius-inner`).
 - **Camada GPU (`.liquid-glass-morph`):** `will-change: width, height, border-radius, transform; transform: translateZ(0); backface-visibility: hidden;` para evitar repaints custosos no WebView2.
 
 ---
@@ -164,8 +165,8 @@ Fonte: `src/styles/motion.ts` (`gsap` + `@gsap/react` + `CustomEase`). **Não ut
 
 ### Identidade Física Única
 
-- **Curva padrão (`FLOW_EASE`):** `CustomEase.create("flowEase", "M0,0 C0.19,1 0.22,1 1,1")` — curva criticamente amortecida estilo macOS (resposta instantânea e desaceleração sedosa, **sem bounce elástico artificial**).
-- Expansão, recolhimento, indicador de abas e troca de conteúdo compartilham `FLOW_EASE` para manter o mesmo peso físico em toda a interface.
+- **Curva padrão (`FLOW_EASE`):** `CustomEase.create("flowEase", "M0,0 C0.16,1 0.3,1 1,1")` e saída `FLOW_EXIT_EASE` (`M0,0 C0.4,0 0.85,0.45 1,1`) — resposta instantânea com desaceleração sedosa, **sem bounce artificial** e **sem `filter: blur()` animado** em subárvores DOM (100% GPU `opacity + transform`).
+- Expansão (`0.34s`), recolhimento (`0.26s`), indicador de abas (`0.24s`), abertura/fechamento das Configurações (`0.22s`/`0.14s`) e animações direcionais respeitando a âncora magnética ativa.
 
 ### Coreografia em 3 Camadas (Expandir / Recolher)
 
