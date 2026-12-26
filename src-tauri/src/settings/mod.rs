@@ -1,3 +1,4 @@
+use crate::windows::AnchorPosition;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ pub struct AppSettings {
     pub auto_hide_fullscreen: bool,
     pub autostart: bool,
     pub global_shortcut: String,
+    pub anchor: AnchorPosition,
 }
 
 impl Default for AppSettings {
@@ -24,6 +26,7 @@ impl Default for AppSettings {
             auto_hide_fullscreen: true,
             autostart: false,
             global_shortcut: "Alt+Shift+N".to_string(),
+            anchor: AnchorPosition::TopCenter,
         }
     }
 }

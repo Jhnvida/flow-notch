@@ -1,10 +1,15 @@
 pub mod fullscreen;
+pub mod preview;
+pub mod snap;
+
+pub use snap::{AnchorPosition, AnchorState, DraggingState};
 
 use crate::settings::MonitorInfo;
-use std::sync::{Arc, Mutex, atomic::AtomicBool};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use tauri::{Emitter, PhysicalPosition, WebviewWindow};
-
-const WEBVIEW_TOP_OFFSET_LOGICAL: f64 = 4.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct IslandBounds {
@@ -65,25 +70,22 @@ pub fn list_monitors(window: &WebviewWindow) -> Vec<MonitorInfo> {
 pub fn position_on_monitor(
     window: &WebviewWindow,
     monitor_index: usize,
-    top_margin_logical: f64,
+    edge_margin_logical: f64,
+    anchor: AnchorPosition,
 ) -> tauri::Result<()> {
-    let monitors = window.available_monitors().unwrap_or_default();
-    let chosen = monitors
-        .get(monitor_index)
-        .cloned()
-        .or_else(|| window.primary_monitor().ok().flatten());
-
-    let Some(monitor) = chosen else {
+    let Some((work, scale_factor)) = snap::get_monitor_work_area(window, monitor_index) else {
         return Ok(());
     };
 
-    let monitor_pos = monitor.position();
-    let monitor_size = monitor.size();
-    let scale_factor = monitor.scale_factor();
     let window_size = window.outer_size()?;
-
-    let x = monitor_pos.x + (monitor_size.width as i32 - window_size.width as i32) / 2;
-    let y = monitor_pos.y + (top_margin_logical.clamp(0.0, 48.0) * scale_factor).round() as i32;
+    let (x, y) = snap::compute_window_position_for_anchor(
+        work,
+        window_size.width as i32,
+        window_size.height as i32,
+        anchor,
+        edge_margin_logical,
+        scale_factor,
+    );
 
     window.set_position(PhysicalPosition::new(x, y))?;
     Ok(())
@@ -124,7 +126,12 @@ pub fn apply_non_intrusive_styles(_window: &WebviewWindow) -> tauri::Result<()> 
 }
 
 #[cfg(windows)]
-pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mutex<IslandBounds>>) {
+pub fn start_click_through_watcher(
+    window: WebviewWindow,
+    bounds_state: Arc<Mutex<IslandBounds>>,
+    anchor_state: Arc<Mutex<AnchorPosition>>,
+    dragging_state: Arc<AtomicBool>,
+) {
     use std::thread;
     use std::time::Duration;
     use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -142,6 +149,11 @@ pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mute
         let mut was_inside = false;
 
         loop {
+            if dragging_state.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(24));
+                continue;
+            }
+
             let mut cursor = POINT { x: 0, y: 0 };
             let mut win_rect = RECT::default();
 
@@ -152,35 +164,43 @@ pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mute
             if ok {
                 let scale = window.scale_factor().unwrap_or(1.0);
                 let bounds = *bounds_state.lock().unwrap_or_else(|e| e.into_inner());
+                let anchor = *anchor_state.lock().unwrap_or_else(|e| e.into_inner());
 
-                let is_dragging =
+                let is_lbutton =
                     unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-                let eff_w = if is_dragging && bounds.width < 320.0 {
+                let eff_w = if is_lbutton && bounds.width < 320.0 {
                     340.0
                 } else {
                     bounds.width
                 };
-                let eff_h = if is_dragging && bounds.height < 64.0 {
+                let eff_h = if is_lbutton && bounds.height < 64.0 {
                     64.0
                 } else {
                     bounds.height
                 };
 
-                let win_w = win_rect.right - win_rect.left;
                 let pill_w = (eff_w * scale).round() as i32;
                 let pill_h = (eff_h * scale).round() as i32;
-                let top_offset = (WEBVIEW_TOP_OFFSET_LOGICAL * scale).round() as i32;
                 let pad = (4.0 * scale).round() as i32;
 
-                let pill_left = win_rect.left + (win_w - pill_w) / 2 - pad;
-                let pill_right = pill_left + pill_w + pad * 2;
-                let pill_top = win_rect.top + top_offset - pad;
-                let pill_bottom = pill_top + pill_h + pad * 2;
+                let (pl, pt, pr, pb) = snap::compute_pill_rect_in_window(
+                    snap::WorkRect {
+                        left: win_rect.left,
+                        top: win_rect.top,
+                        right: win_rect.right,
+                        bottom: win_rect.bottom,
+                    },
+                    (pill_w, pill_h),
+                    anchor,
+                    scale,
+                );
 
-                let is_inside = cursor.x >= pill_left
-                    && cursor.x <= pill_right
-                    && cursor.y >= pill_top
-                    && cursor.y <= pill_bottom;
+                let raw_inside = cursor.x >= pl - pad
+                    && cursor.x <= pr + pad
+                    && cursor.y >= pt - pad
+                    && cursor.y <= pb + pad;
+
+                let is_inside = raw_inside || (was_inside && is_lbutton);
 
                 if is_inside != was_inside {
                     was_inside = is_inside;
@@ -201,5 +221,7 @@ pub fn start_click_through_watcher(window: WebviewWindow, bounds_state: Arc<Mute
 pub fn start_click_through_watcher(
     _window: WebviewWindow,
     _bounds_state: Arc<Mutex<IslandBounds>>,
+    _anchor_state: Arc<Mutex<AnchorPosition>>,
+    _dragging_state: Arc<AtomicBool>,
 ) {
 }

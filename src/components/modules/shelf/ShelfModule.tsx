@@ -1,3 +1,4 @@
+import gsap from "gsap";
 import {
     ArrowDownToLine,
     ChevronLeft,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
+import { FLOW_EASE } from "../../../styles/motion";
 
 function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
     const props = {
@@ -69,8 +71,22 @@ export function ShelfModule() {
         setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
     }, []);
 
+    const prevCountRef = useRef(items.length);
+
     useEffect(() => {
         syncScrollIndicators();
+        if (items.length > prevCountRef.current && scrollRef.current) {
+            const cards = scrollRef.current.querySelectorAll("[data-shelf-card]");
+            const lastCard = cards[cards.length - 1];
+            if (lastCard) {
+                gsap.fromTo(
+                    lastCard,
+                    { autoAlpha: 0, scale: 0.94, x: 8 },
+                    { autoAlpha: 1, scale: 1, x: 0, duration: 0.2, ease: FLOW_EASE, overwrite: "auto" },
+                );
+            }
+        }
+        prevCountRef.current = items.length;
     }, [items.length, isDragOver, syncScrollIndicators]);
 
     const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -138,7 +154,7 @@ export function ShelfModule() {
             <div data-layer="body" className="relative h-14 w-full">
                 {items.length === 0 || isDragOver ? (
                     <div
-                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[10px] transition-[background-color,border-color] duration-150"
+                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[8px] transition-[background-color,border-color] duration-150"
                         style={{
                             background: isDragOver ? "var(--surface-elevated)" : "var(--surface-subtle)",
                             border: `1px solid ${isDragOver ? "var(--rim-top)" : "var(--rim-base)"}`,
@@ -171,10 +187,12 @@ export function ShelfModule() {
                             {items.map((item) => (
                                 <div
                                     key={item.id}
+                                    data-shelf-card
+                                    data-no-window-drag
                                     onMouseDown={(e) => armNativeDrag(e, [item.path])}
                                     onDoubleClick={() => handleCardDoubleClick(item)}
                                     title={`${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`}
-                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,border-color] duration-150 hover:bg-(--surface-elevated) active:cursor-grabbing"
+                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,border-color,transform] duration-150 hover:bg-(--surface-elevated) active:scale-[0.98] active:cursor-grabbing"
                                     style={{
                                         background: "var(--surface-subtle)",
                                         border: "1px solid var(--rim-base)",
@@ -265,6 +283,7 @@ export function ShelfModule() {
                     {items.length > 1 && (
                         <button
                             type="button"
+                            data-no-window-drag
                             onMouseDown={(e) =>
                                 armNativeDrag(
                                     e,

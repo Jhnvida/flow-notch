@@ -2,7 +2,7 @@ use crate::media::{MediaCommand, MediaController, MediaState};
 use crate::settings::{self, AppSettings, MonitorInfo, SettingsState};
 use crate::shelf::{self, ShelfItem};
 use crate::shortcuts::{self, ShortcutStatus, ShortcutValidationResult};
-use crate::windows::{self, IslandBoundsState};
+use crate::windows::{self, AnchorPosition, AnchorState, IslandBoundsState};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -21,8 +21,8 @@ pub fn set_island_bounds(
         .0
         .lock()
         .map_err(|_| "Falha ao acessar estado de dimensões da ilha".to_string())?;
-    bounds.width = width.clamp(40.0, 440.0);
-    bounds.height = height.clamp(16.0, 200.0);
+    bounds.width = width.clamp(16.0, 440.0);
+    bounds.height = height.clamp(16.0, 320.0);
     Ok(())
 }
 
@@ -120,19 +120,65 @@ pub fn settings_update(
     }
     settings::save_settings(&app, &normalized)?;
 
+    if let Ok(mut anchor_guard) = app.state::<AnchorState>().0.lock() {
+        *anchor_guard = normalized.anchor;
+    }
+
     if let Some(main_win) = app.get_webview_window("main") {
         let _ = windows::position_on_monitor(
             &main_win,
             normalized.monitor_index,
             normalized.top_margin,
+            normalized.anchor,
         );
     }
 
     let effective_theme = settings::resolve_effective_theme(&normalized.theme);
     let _ = app.emit("settings://changed", &normalized);
     let _ = app.emit("settings://theme-changed", effective_theme);
+    let _ = app.emit("window://anchor-changed", normalized.anchor);
 
     Ok(normalized)
+}
+
+#[tauri::command]
+pub async fn window_drag_start(app: AppHandle) -> Result<(), String> {
+    windows::snap::start_magnetic_drag(app)
+}
+
+#[tauri::command]
+pub fn window_set_anchor(
+    app: AppHandle,
+    anchor: AnchorPosition,
+    state: State<'_, SettingsState>,
+) -> Result<AppSettings, String> {
+    let updated = {
+        let mut guard = state
+            .0
+            .lock()
+            .map_err(|_| "Falha ao atualizar âncora".to_string())?;
+        guard.anchor = anchor;
+        guard.clone()
+    };
+
+    if let Ok(mut anchor_guard) = app.state::<AnchorState>().0.lock() {
+        *anchor_guard = anchor;
+    }
+
+    settings::save_settings(&app, &updated)?;
+
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = windows::position_on_monitor(
+            &main_win,
+            updated.monitor_index,
+            updated.top_margin,
+            updated.anchor,
+        );
+    }
+
+    let _ = app.emit("settings://changed", &updated);
+    let _ = app.emit("window://anchor-changed", updated.anchor);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -146,21 +192,28 @@ pub fn shortcut_validate(shortcut: String) -> ShortcutValidationResult {
 }
 
 #[tauri::command]
-pub fn shortcut_update(app: AppHandle, shortcut: String) -> Result<ShortcutStatus, String> {
+pub async fn shortcut_update(app: AppHandle, shortcut: String) -> Result<ShortcutStatus, String> {
     shortcuts::update_shortcut(&app, &shortcut).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn shortcut_reset(app: AppHandle) -> Result<ShortcutStatus, String> {
+pub async fn shortcut_reset(app: AppHandle) -> Result<ShortcutStatus, String> {
     shortcuts::reset_shortcut(&app).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn shortcut_suspend(app: AppHandle) -> ShortcutStatus {
+pub async fn shortcut_suspend(app: AppHandle) -> ShortcutStatus {
     shortcuts::suspend(&app)
 }
 
 #[tauri::command]
-pub fn shortcut_resume(app: AppHandle) -> ShortcutStatus {
+pub async fn shortcut_resume(app: AppHandle) -> ShortcutStatus {
     shortcuts::resume(&app)
+}
+
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let _ = app.global_shortcut().unregister_all();
+    app.exit(0);
 }

@@ -1,8 +1,8 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "Capability for FlowNotch main and settings windows",
-    "windows": ["main", "settings"],
+    "description": "Capability for FlowNotch main window",
+    "windows": ["main"],
     "permissions": [
         "core:default",
         "core:window:allow-close",

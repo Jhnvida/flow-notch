@@ -3,13 +3,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
-import { getIslandDimensions, useIslandStore } from "../../stores/useIslandStore";
+import { getIslandDimensions, isSideAnchor, useIslandStore } from "../../stores/useIslandStore";
 import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
 import { useShelfStore } from "../../stores/useShelfStore";
-import { ISLAND_MOTION } from "../../styles/motion";
-import type { IslandState, IslandTab } from "../../types";
+import { getAnchorOffset, ISLAND_MOTION } from "../../styles/motion";
+import type { AnchorPosition, IslandState, IslandTab } from "../../types";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
 import { CompactMedia } from "../modules/media/CompactMedia";
@@ -20,17 +20,54 @@ import { SegmentedTabs } from "./SegmentedTabs";
 
 const HOVER_INTENT_MS = 200;
 const COLLAPSE_GRACE_MS = 320;
+const POST_DRAG_GRACE_MS = 600;
 const TAB_ORDER: Record<IslandTab, number> = {
     media: 0,
     shelf: 1,
     focus: 2,
 };
 
+const ANCHOR_TRANSFORM_ORIGIN: Record<AnchorPosition, string> = {
+    "top-left": "top left",
+    "top-center": "top center",
+    "top-right": "top right",
+    "center-left": "center left",
+    "center-right": "center right",
+    "bottom-left": "bottom left",
+    "bottom-center": "bottom center",
+    "bottom-right": "bottom right",
+};
+
+function getAnchorPinnedStyle(anchor: AnchorPosition, width: number, height: number): React.CSSProperties {
+    const style: React.CSSProperties = { width, height };
+
+    if (anchor.endsWith("-left")) {
+        style.left = 0;
+    } else if (anchor.endsWith("-right")) {
+        style.right = 0;
+    } else {
+        style.left = "50%";
+        style.marginLeft = -width / 2;
+    }
+
+    if (anchor.startsWith("top-")) {
+        style.top = 0;
+    } else if (anchor.startsWith("bottom-")) {
+        style.bottom = 0;
+    } else {
+        style.top = "50%";
+        style.marginTop = -height / 2;
+    }
+
+    return style;
+}
+
 export function IslandShell() {
     const state = useIslandStore((s) => s.state);
     const activeTab = useIslandStore((s) => s.activeTab);
     const compactSource = useIslandStore((s) => s.compactSource);
     const theme = useIslandStore((s) => s.theme);
+    const anchor = useIslandStore((s) => s.anchor);
     const expand = useIslandStore((s) => s.expand);
     const collapse = useIslandStore((s) => s.collapse);
     const setActiveTab = useIslandStore((s) => s.setActiveTab);
@@ -53,11 +90,16 @@ export function IslandShell() {
     const prevStateRef = useRef<IslandState>(state);
     const prevTabRef = useRef<IslandTab>(activeTab);
     const hasMountedRef = useRef(false);
+    const didDragRef = useRef(false);
+    const postDragGraceUntilRef = useRef(0);
+    const [isDraggingWindow, setIsDraggingWindow] = useState(false);
 
     const specularXTo = useRef<gsap.QuickToFunc | null>(null);
     const specularYTo = useRef<gsap.QuickToFunc | null>(null);
 
-    const dims = getIslandDimensions(state, activeTab, compactSource);
+    const side = isSideAnchor(anchor);
+    const dims = getIslandDimensions(state, activeTab, compactSource, anchor);
+    const compactDims = getIslandDimensions("compact", activeTab, compactSource, anchor);
 
     const showAlbumBackdrop =
         Boolean(mediaHasSession && mediaThumbnail) &&
@@ -129,6 +171,17 @@ export function IslandShell() {
         let cancelled = false;
         let unlistenTheme: (() => void) | undefined;
         let unlistenToggle: (() => void) | undefined;
+        let unlistenAnchor: (() => void) | undefined;
+        let unlistenDragStart: (() => void) | undefined;
+        let unlistenDragEnd: (() => void) | undefined;
+
+        invoke<{ anchor?: AnchorPosition }>("settings_get")
+            .then((cfg) => {
+                if (!cancelled && cfg?.anchor) {
+                    useIslandStore.getState().setAnchor(cfg.anchor);
+                }
+            })
+            .catch(() => {});
 
         invoke<string>("settings_get_effective_theme")
             .then((resolved) => {
@@ -146,6 +199,60 @@ export function IslandShell() {
                     fn();
                 } else {
                     unlistenTheme = fn;
+                }
+            })
+            .catch(() => {});
+
+        listen<AnchorPosition>("window://anchor-changed", (event) => {
+            useIslandStore.getState().setAnchor(event.payload);
+        })
+            .then((fn) => {
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenAnchor = fn;
+                }
+            })
+            .catch(() => {});
+
+        listen("window://drag-started", () => {
+            clearTimers();
+            setIsDraggingWindow(true);
+            if (shellRef.current) {
+                gsap.to(shellRef.current, {
+                    scale: 1.025,
+                    duration: 0.14,
+                    ease: ISLAND_MOTION.hoverBreath.ease,
+                    overwrite: "auto",
+                });
+            }
+        })
+            .then((fn) => {
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenDragStart = fn;
+                }
+            })
+            .catch(() => {});
+
+        listen("window://drag-ended", () => {
+            setIsDraggingWindow(false);
+            postDragGraceUntilRef.current = Date.now() + POST_DRAG_GRACE_MS;
+            if (shellRef.current) {
+                gsap.to(shellRef.current, {
+                    scale: 1,
+                    duration: 0.16,
+                    ease: ISLAND_MOTION.hoverBreath.ease,
+                    overwrite: "auto",
+                });
+            }
+        })
+            .then((fn) => {
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenDragEnd = fn;
                 }
             })
             .catch(() => {});
@@ -176,6 +283,9 @@ export function IslandShell() {
             cancelled = true;
             unlistenTheme?.();
             unlistenToggle?.();
+            unlistenAnchor?.();
+            unlistenDragStart?.();
+            unlistenDragEnd?.();
         };
     }, []);
 
@@ -248,6 +358,7 @@ export function IslandShell() {
             const bodyLayer = expandedEl.querySelector('[data-layer="body"]');
             const footerLayer = expandedEl.querySelector('[data-layer="footer"]');
             const allLayers = [headerLayer, bodyLayer, footerLayer].filter(Boolean);
+            const anchorVec = getAnchorOffset(anchor);
 
             if (!hasMountedRef.current) {
                 gsap.set(shell, {
@@ -258,7 +369,6 @@ export function IslandShell() {
                 });
                 gsap.set(compactEl, {
                     autoAlpha: state === "compact" ? 1 : 0,
-                    filter: "blur(0px)",
                 });
                 gsap.set(expandedEl, {
                     autoAlpha: state === "expanded" ? 1 : 0,
@@ -266,9 +376,9 @@ export function IslandShell() {
                 if (allLayers.length > 0) {
                     gsap.set(allLayers, {
                         autoAlpha: state === "expanded" ? 1 : 0,
+                        x: 0,
                         y: 0,
                         scale: 1,
-                        filter: "blur(0px)",
                     });
                 }
                 hasMountedRef.current = true;
@@ -291,8 +401,8 @@ export function IslandShell() {
                         compactEl,
                         {
                             autoAlpha: 0,
-                            filter: "blur(3px)",
-                            duration: 0.09,
+                            scale: 0.96,
+                            duration: 0.08,
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
@@ -317,11 +427,11 @@ export function IslandShell() {
                 if (headerLayer) {
                     tl.fromTo(
                         headerLayer,
-                        { autoAlpha: 0, y: -3, filter: "blur(2px)" },
+                        { autoAlpha: 0, x: anchorVec.x * 0.4, y: anchorVec.y * -0.4 },
                         {
                             autoAlpha: 1,
+                            x: 0,
                             y: 0,
-                            filter: "blur(0px)",
                             duration: ISLAND_MOTION.layerHeaderIn.duration,
                             ease: ISLAND_MOTION.layerHeaderIn.ease,
                         },
@@ -332,12 +442,12 @@ export function IslandShell() {
                 if (bodyLayer) {
                     tl.fromTo(
                         bodyLayer,
-                        { autoAlpha: 0, y: 7, scale: 0.975, filter: "blur(4px)" },
+                        { autoAlpha: 0, x: anchorVec.x, y: anchorVec.y, scale: 0.985 },
                         {
                             autoAlpha: 1,
+                            x: 0,
                             y: 0,
                             scale: 1,
-                            filter: "blur(0px)",
                             duration: ISLAND_MOTION.layerBodyIn.duration,
                             ease: ISLAND_MOTION.layerBodyIn.ease,
                         },
@@ -348,11 +458,11 @@ export function IslandShell() {
                 if (footerLayer) {
                     tl.fromTo(
                         footerLayer,
-                        { autoAlpha: 0, y: 5, filter: "blur(2px)" },
+                        { autoAlpha: 0, x: anchorVec.x * 0.7, y: anchorVec.y * 0.7 },
                         {
                             autoAlpha: 1,
+                            x: 0,
                             y: 0,
-                            filter: "blur(0px)",
                             duration: ISLAND_MOTION.layerFooterIn.duration,
                             ease: ISLAND_MOTION.layerFooterIn.ease,
                         },
@@ -365,8 +475,8 @@ export function IslandShell() {
                         allLayers,
                         {
                             autoAlpha: 0,
-                            y: -3,
-                            filter: "blur(3px)",
+                            x: anchorVec.x * -0.4,
+                            y: anchorVec.y * -0.4,
                             duration: ISLAND_MOTION.layersOut.duration,
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
@@ -384,20 +494,20 @@ export function IslandShell() {
                         duration: ISLAND_MOTION.shellCollapse.duration,
                         ease: ISLAND_MOTION.shellCollapse.ease,
                     },
-                    0.03,
+                    0.02,
                 );
 
                 if (state === "compact") {
                     tl.fromTo(
                         compactEl,
-                        { autoAlpha: 0, filter: "blur(3px)" },
+                        { autoAlpha: 0, scale: 0.96 },
                         {
                             autoAlpha: 1,
-                            filter: "blur(0px)",
-                            duration: 0.22,
+                            scale: 1,
+                            duration: 0.2,
                             ease: ISLAND_MOTION.shellCollapse.ease,
                         },
-                        0.09,
+                        0.07,
                     );
                 } else {
                     tl.set(compactEl, { autoAlpha: 0 }, 0);
@@ -417,22 +527,22 @@ export function IslandShell() {
                         0,
                     ).fromTo(
                         compactEl,
-                        { autoAlpha: 0, filter: "blur(3px)" },
+                        { autoAlpha: 0, scale: 0.97 },
                         {
                             autoAlpha: 1,
-                            filter: "blur(0px)",
-                            duration: 0.22,
+                            scale: 1,
+                            duration: 0.2,
                             ease: ISLAND_MOTION.shellResize.ease,
                         },
-                        0.06,
+                        0.04,
                     );
                 } else {
                     tl.to(
                         compactEl,
                         {
                             autoAlpha: 0,
-                            filter: "blur(3px)",
-                            duration: 0.09,
+                            scale: 0.97,
+                            duration: 0.08,
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
@@ -446,7 +556,7 @@ export function IslandShell() {
                             duration: ISLAND_MOTION.shellResize.duration,
                             ease: ISLAND_MOTION.shellResize.ease,
                         },
-                        0.02,
+                        0.015,
                     );
                 }
             }
@@ -455,7 +565,7 @@ export function IslandShell() {
         },
         {
             scope: shellRef,
-            dependencies: [state, dims.width, dims.height, dims.borderRadius],
+            dependencies: [state, dims.width, dims.height, dims.borderRadius, anchor],
         },
     );
 
@@ -479,13 +589,11 @@ export function IslandShell() {
                 animatedNodes,
                 {
                     autoAlpha: 0,
-                    x: direction * 10,
-                    filter: "blur(2px)",
+                    x: direction * 9,
                 },
                 {
                     autoAlpha: 1,
                     x: 0,
-                    filter: "blur(0px)",
                     duration: ISLAND_MOTION.tabContent.duration,
                     stagger: ISLAND_MOTION.tabContent.stagger,
                     ease: ISLAND_MOTION.tabContent.ease,
@@ -526,6 +634,9 @@ export function IslandShell() {
             }
 
             clearTimers();
+            if (Date.now() < postDragGraceUntilRef.current) {
+                return;
+            }
             if (useIslandStore.getState().state === "expanded") {
                 collapseTimerRef.current = window.setTimeout(() => {
                     useIslandStore.getState().collapse();
@@ -624,7 +735,44 @@ export function IslandShell() {
         specularYTo.current?.(e.clientY - rect.top);
     };
 
+    const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+
+    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        const target = e.target as HTMLElement;
+        if (target.closest('button, [role="slider"], input, a, [data-no-window-drag]')) {
+            return;
+        }
+        clearTimers();
+        dragStartRef.current = { x: e.screenX, y: e.screenY, pointerId: e.pointerId };
+        try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {}
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        const origin = dragStartRef.current;
+        if (!origin) return;
+        if (Math.hypot(e.screenX - origin.x, e.screenY - origin.y) >= 6) {
+            dragStartRef.current = null;
+            try {
+                e.currentTarget.releasePointerCapture(origin.pointerId);
+            } catch {}
+            didDragRef.current = true;
+            clearTimers();
+            void invoke("window_drag_start").catch(() => {});
+        }
+    };
+
+    const handlePointerUpOrCancel = () => {
+        dragStartRef.current = null;
+    };
+
     const handleClick = () => {
+        if (didDragRef.current) {
+            didDragRef.current = false;
+            return;
+        }
         if (state !== "expanded") {
             clearTimers();
             const targetTab = compactSource === "media" || compactSource === "focus" ? compactSource : undefined;
@@ -635,6 +783,10 @@ export function IslandShell() {
     return (
         <div
             ref={shellRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUpOrCancel}
+            onPointerCancel={handlePointerUpOrCancel}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             onMouseMove={handleMouseMove}
@@ -644,8 +796,9 @@ export function IslandShell() {
                 width: 104,
                 height: 24,
                 borderRadius: 12,
-                cursor: state === "expanded" ? "default" : "pointer",
-                borderColor: isShelfDragOver ? "var(--rim-top)" : undefined,
+                transformOrigin: ANCHOR_TRANSFORM_ORIGIN[anchor],
+                cursor: isDraggingWindow ? "grabbing" : state === "expanded" ? "default" : "pointer",
+                borderColor: isShelfDragOver || isDraggingWindow ? "var(--rim-top)" : undefined,
             }}
         >
             <div
@@ -691,24 +844,24 @@ export function IslandShell() {
             <div
                 ref={compactContentRef}
                 aria-hidden={state !== "compact"}
-                className="absolute inset-y-0 left-1/2 z-10 opacity-0"
+                className="absolute z-10 opacity-0"
                 style={{
-                    width: compactSource === "focus" ? 116 : compactSource === "both" ? 296 : 240,
-                    marginLeft: compactSource === "focus" ? -58 : compactSource === "both" ? -148 : -120,
+                    ...getAnchorPinnedStyle(anchor, compactDims.width, compactDims.height),
                     pointerEvents: state === "compact" ? "auto" : "none",
-                    willChange: "opacity, filter",
+                    willChange: "opacity, transform",
                 }}
             >
-                {compactSource === "focus" && <CompactFocus />}
-                {compactSource === "media" && <CompactMedia />}
-                {compactSource === "both" && <CompactDual />}
+                {compactSource === "focus" && <CompactFocus vertical={side} />}
+                {compactSource === "media" && <CompactMedia vertical={side} />}
+                {compactSource === "both" && <CompactDual vertical={side} />}
             </div>
 
             <div
                 ref={expandedContentRef}
                 aria-hidden={state !== "expanded"}
-                className="absolute top-0 left-1/2 -ml-50 z-10 flex h-44 w-100 flex-col p-4 opacity-0"
+                className="absolute z-10 flex flex-col p-4 opacity-0"
                 style={{
+                    ...getAnchorPinnedStyle(anchor, 400, 176),
                     pointerEvents: state === "expanded" ? "auto" : "none",
                     willChange: "opacity",
                 }}

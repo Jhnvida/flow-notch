@@ -1,6 +1,8 @@
+import gsap from "gsap";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
+import { FLOW_EASE } from "../../../styles/motion";
 
 export function MediaModule() {
     const hasSession = useMediaStore((s) => s.hasSession);
@@ -20,8 +22,18 @@ export function MediaModule() {
     const seek = useMediaStore((s) => s.seek);
 
     const trackRef = useRef<HTMLDivElement>(null);
+    const playIconRef = useRef<HTMLSpanElement>(null);
     const [displayPos, setDisplayPos] = useState(positionSecs);
     const [isDragging, setIsDragging] = useState(false);
+
+    useEffect(() => {
+        if (!playIconRef.current) return;
+        gsap.fromTo(
+            playIconRef.current,
+            { scale: 0.82, autoAlpha: 0.6 },
+            { scale: 1, autoAlpha: 1, duration: 0.18, ease: FLOW_EASE, overwrite: "auto" },
+        );
+    }, [isPlaying]);
 
     useEffect(() => {
         if (!isDragging) {
@@ -94,6 +106,7 @@ export function MediaModule() {
 
                     <div
                         ref={trackRef}
+                        data-no-window-drag
                         role="slider"
                         aria-label="Progresso da mídia"
                         aria-valuemin={0}
@@ -149,11 +162,13 @@ export function MediaModule() {
                             color: "var(--btn-primary-fg)",
                         }}
                     >
-                        {isPlaying ? (
-                            <Pause size={13} strokeWidth={2.2} fill="currentColor" />
-                        ) : (
-                            <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
-                        )}
+                        <span ref={playIconRef} className="inline-flex items-center justify-center">
+                            {isPlaying ? (
+                                <Pause size={13} strokeWidth={2.2} fill="currentColor" />
+                            ) : (
+                                <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
+                            )}
+                        </span>
                     </button>
 
                     <button

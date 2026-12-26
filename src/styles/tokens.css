@@ -50,9 +50,9 @@
 :root {
     --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 
-    --radius-expanded: 20px;
+    --radius-expanded: 14px;
     --padding-expanded: 16px;
-    --radius-inner: 10px;
+    --radius-inner: 8px;
 
     --island-idle-w: 104px;
     --island-idle-h: 24px;
@@ -69,7 +69,12 @@
 
 .liquid-glass {
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 38%, rgba(255, 255, 255, 0) 65%),
+        linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.08) 0%,
+            rgba(255, 255, 255, 0.015) 38%,
+            rgba(255, 255, 255, 0) 65%
+        ),
         linear-gradient(180deg, var(--surface-glass) 0%, var(--surface-glass-deep) 100%);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -83,7 +88,12 @@
 
 .liquid-glass-panel {
     background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 36%, rgba(255, 255, 255, 0) 65%),
+        linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.08) 0%,
+            rgba(255, 255, 255, 0.015) 36%,
+            rgba(255, 255, 255, 0) 65%
+        ),
         linear-gradient(180deg, var(--surface-glass) 0%, var(--surface-glass-deep) 100%);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));

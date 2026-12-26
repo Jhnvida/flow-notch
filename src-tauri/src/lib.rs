@@ -14,7 +14,7 @@ use std::sync::{
 };
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
-use windows::{IslandBounds, IslandBoundsState, UserHiddenState};
+use windows::{AnchorPosition, AnchorState, DraggingState, IslandBounds, IslandBoundsState, UserHiddenState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,10 +22,17 @@ pub fn run() {
     let bounds_for_watcher = Arc::clone(&bounds_arc);
     let user_hidden_arc = Arc::new(AtomicBool::new(false));
     let user_hidden_for_fs = Arc::clone(&user_hidden_arc);
+    let anchor_arc = Arc::new(Mutex::new(AnchorPosition::TopCenter));
+    let anchor_for_watcher = Arc::clone(&anchor_arc);
+    let anchor_for_setup = Arc::clone(&anchor_arc);
+    let dragging_arc = Arc::new(AtomicBool::new(false));
+    let dragging_for_watcher = Arc::clone(&dragging_arc);
 
     tauri::Builder::default()
         .manage(IslandBoundsState(bounds_arc))
         .manage(UserHiddenState(user_hidden_arc))
+        .manage(AnchorState(anchor_arc))
+        .manage(DraggingState(dragging_arc))
         .manage(ShortcutManagerState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_drag::init())
@@ -60,11 +67,16 @@ pub fn run() {
                 eprintln!("Falha ao configurar System Tray: {err}");
             }
 
+            if let Ok(mut anchor_guard) = anchor_for_setup.lock() {
+                *anchor_guard = loaded_settings.anchor;
+            }
+
             if let Some(main_window) = app.get_webview_window("main") {
                 if let Err(err) = windows::position_on_monitor(
                     &main_window,
                     loaded_settings.monitor_index,
                     loaded_settings.top_margin,
+                    loaded_settings.anchor,
                 ) {
                     eprintln!("Falha ao posicionar janela no monitor configurado: {err}");
                 }
@@ -82,11 +94,17 @@ pub fn run() {
                             &win_for_dpi,
                             cfg.monitor_index,
                             cfg.top_margin,
+                            cfg.anchor,
                         );
                     }
                 });
 
-                windows::start_click_through_watcher(main_window.clone(), bounds_for_watcher);
+                windows::start_click_through_watcher(
+                    main_window.clone(),
+                    bounds_for_watcher,
+                    anchor_for_watcher,
+                    dragging_for_watcher,
+                );
                 windows::fullscreen::start_fullscreen_watcher(
                     main_window,
                     settings_for_fs,
@@ -115,7 +133,10 @@ pub fn run() {
             commands::shortcut_update,
             commands::shortcut_reset,
             commands::shortcut_suspend,
-            commands::shortcut_resume
+            commands::shortcut_resume,
+            commands::window_drag_start,
+            commands::window_set_anchor,
+            commands::app_quit
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

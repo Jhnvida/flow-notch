@@ -1,5 +1,8 @@
+import gsap from "gsap";
 import { Check, Coffee, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { formatTimeMs, getPresetDurationsMs, useFocusStore, type FocusPreset } from "../../../stores/useFocusStore";
+import { FLOW_EASE } from "../../../styles/motion";
 import { CircularProgress } from "./CircularProgress";
 
 const PRESETS: FocusPreset[] = [25, 50];
@@ -19,6 +22,16 @@ export function FocusModule() {
     const reset = useFocusStore((s) => s.reset);
     const skipToNextFocus = useFocusStore((s) => s.skipToNextFocus);
     const toggleSound = useFocusStore((s) => s.toggleSound);
+    const actionIconRef = useRef<HTMLSpanElement>(null);
+
+    useEffect(() => {
+        if (!actionIconRef.current) return;
+        gsap.fromTo(
+            actionIconRef.current,
+            { scale: 0.82, autoAlpha: 0.65 },
+            { scale: 1, autoAlpha: 1, duration: 0.18, ease: FLOW_EASE, overwrite: "auto" },
+        );
+    }, [status]);
 
     const breakMinutes = getPresetDurationsMs(preset).breakMs / 60000;
     const remainingProgress = durationMs > 0 ? Math.min(1, Math.max(0, remainingMs / durationMs)) : 0;
@@ -151,13 +164,15 @@ export function FocusModule() {
                             color: "var(--btn-primary-fg)",
                         }}
                     >
-                        {status === "running" ? (
-                            <Pause size={11} strokeWidth={2.2} fill="currentColor" />
-                        ) : status === "completed" ? (
-                            <Coffee size={12} strokeWidth={2} />
-                        ) : (
-                            <Play size={11} strokeWidth={2} fill="currentColor" />
-                        )}
+                        <span ref={actionIconRef} className="inline-flex items-center justify-center">
+                            {status === "running" ? (
+                                <Pause size={11} strokeWidth={2.2} fill="currentColor" />
+                            ) : status === "completed" ? (
+                                <Coffee size={12} strokeWidth={2} />
+                            ) : (
+                                <Play size={11} strokeWidth={2} fill="currentColor" />
+                            )}
+                        </span>
                         {primaryLabel}
                     </button>
                 </div>
