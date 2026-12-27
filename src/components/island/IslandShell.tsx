@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
+import { Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
 import { getIslandDimensions, isSideAnchor, useIslandStore } from "../../stores/useIslandStore";
@@ -22,7 +23,9 @@ import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
 import { CompactMedia } from "../modules/media/CompactMedia";
 import { MediaModule } from "../modules/media/MediaModule";
+import { SettingsModule } from "../modules/settings/SettingsModule";
 import { ShelfModule } from "../modules/shelf/ShelfModule";
+import { CrossfadeImage } from "../ui/CrossfadeImage";
 import { CompactDual } from "./CompactDual";
 import { SegmentedTabs } from "./SegmentedTabs";
 
@@ -75,9 +78,11 @@ export function IslandShell() {
     const compactSource = useIslandStore((s) => s.compactSource);
     const theme = useIslandStore((s) => s.theme);
     const anchor = useIslandStore((s) => s.anchor);
+    const isSettingsOpen = useIslandStore((s) => s.isSettingsOpen);
     const expand = useIslandStore((s) => s.expand);
     const collapse = useIslandStore((s) => s.collapse);
     const setActiveTab = useIslandStore((s) => s.setActiveTab);
+    const toggleSettings = useIslandStore((s) => s.toggleSettings);
 
     const isFocusRunning = useFocusStore((s) => s.status === "running");
     const mediaHasSession = useMediaStore((s) => s.hasSession);
@@ -97,6 +102,7 @@ export function IslandShell() {
 
     const prevStateRef = useRef<IslandState>(state);
     const prevTabRef = useRef<IslandTab>(activeTab);
+    const prevSettingsOpenRef = useRef<boolean>(isSettingsOpen);
     const hasMountedRef = useRef(false);
     const didDragRef = useRef(false);
     const [isDraggingWindow, setIsDraggingWindow] = useState(false);
@@ -105,12 +111,13 @@ export function IslandShell() {
     const specularYTo = useRef<gsap.QuickToFunc | null>(null);
 
     const side = isSideAnchor(anchor);
-    const dims = getIslandDimensions(state, activeTab, compactSource, anchor);
-    const compactDims = getIslandDimensions("compact", activeTab, compactSource, anchor);
+    const dims = getIslandDimensions(state, activeTab, compactSource, anchor, isSettingsOpen);
+    const compactDims = getIslandDimensions("compact", activeTab, compactSource, anchor, false);
+    const expandedDims = getIslandDimensions("expanded", activeTab, compactSource, anchor, isSettingsOpen);
 
     const showAlbumBackdrop =
         Boolean(mediaHasSession && mediaThumbnail) &&
-        ((state === "expanded" && activeTab === "media") ||
+        ((state === "expanded" && activeTab === "media" && !isSettingsOpen) ||
             (state === "compact" && (compactSource === "media" || compactSource === "both")));
 
     const clearTimers = () => {
@@ -178,6 +185,7 @@ export function IslandShell() {
         let cancelled = false;
         let unlistenTheme: (() => void) | undefined;
         let unlistenToggle: (() => void) | undefined;
+        let unlistenOpenSettings: (() => void) | undefined;
         let unlistenAnchor: (() => void) | undefined;
         let unlistenDragStart: (() => void) | undefined;
         let unlistenDragEnd: (() => void) | undefined;
@@ -311,10 +319,24 @@ export function IslandShell() {
             })
             .catch(() => {});
 
+        listen("island://open-settings", () => {
+            clearTimers();
+            useIslandStore.getState().openSettings();
+        })
+            .then((fn) => {
+                if (cancelled) {
+                    fn();
+                } else {
+                    unlistenOpenSettings = fn;
+                }
+            })
+            .catch(() => {});
+
         return () => {
             cancelled = true;
             unlistenTheme?.();
             unlistenToggle?.();
+            unlistenOpenSettings?.();
             unlistenAnchor?.();
             unlistenDragStart?.();
             unlistenDragEnd?.();
@@ -621,59 +643,75 @@ export function IslandShell() {
                 }
             } else {
                 const resizeDur = motionDuration(ISLAND_MOTION.shellResize.duration);
-                if (state !== "expanded") {
+                if (state === "expanded") {
+                    tl.set(compactEl, { autoAlpha: 0 }, 0)
+                        .set(expandedEl, { autoAlpha: 1 }, 0)
+                        .to(
+                            shell,
+                            {
+                                width: dims.width,
+                                height: dims.height,
+                                borderRadius: dims.borderRadius,
+                                scaleX: 1,
+                                scaleY: 1,
+                                duration: resizeDur,
+                                ease: ISLAND_MOTION.shellResize.ease,
+                            },
+                            0,
+                        );
+                } else {
                     tl.set(expandedEl, { autoAlpha: 0 }, 0);
                     if (allLayers.length > 0) {
                         tl.set(allLayers, { autoAlpha: 0 }, 0);
                     }
-                }
-                if (state === "compact") {
-                    tl.to(
-                        shell,
-                        {
-                            width: dims.width,
-                            height: dims.height,
-                            borderRadius: dims.borderRadius,
-                            scaleX: 1,
-                            scaleY: 1,
-                            duration: resizeDur,
-                            ease: ISLAND_MOTION.shellResize.ease,
-                        },
-                        0,
-                    ).fromTo(
-                        compactEl,
-                        { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
-                        {
-                            autoAlpha: 1,
-                            scale: 1,
-                            duration: motionDuration(0.17),
-                            ease: ISLAND_MOTION.layerBodyIn.ease,
-                        },
-                        reduced ? 0 : 0.035,
-                    );
-                } else {
-                    tl.to(
-                        compactEl,
-                        {
-                            autoAlpha: 0,
-                            scale: reduced ? 1 : 0.97,
-                            duration: motionDuration(0.075),
-                            ease: ISLAND_MOTION.layersOut.ease,
-                        },
-                        0,
-                    ).to(
-                        shell,
-                        {
-                            width: dims.width,
-                            height: dims.height,
-                            borderRadius: dims.borderRadius,
-                            scaleX: 1,
-                            scaleY: 1,
-                            duration: resizeDur,
-                            ease: ISLAND_MOTION.shellResize.ease,
-                        },
-                        reduced ? 0 : 0.015,
-                    );
+                    if (state === "compact") {
+                        tl.to(
+                            shell,
+                            {
+                                width: dims.width,
+                                height: dims.height,
+                                borderRadius: dims.borderRadius,
+                                scaleX: 1,
+                                scaleY: 1,
+                                duration: resizeDur,
+                                ease: ISLAND_MOTION.shellResize.ease,
+                            },
+                            0,
+                        ).fromTo(
+                            compactEl,
+                            { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
+                            {
+                                autoAlpha: 1,
+                                scale: 1,
+                                duration: motionDuration(0.17),
+                                ease: ISLAND_MOTION.layerBodyIn.ease,
+                            },
+                            reduced ? 0 : 0.035,
+                        );
+                    } else {
+                        tl.to(
+                            compactEl,
+                            {
+                                autoAlpha: 0,
+                                scale: reduced ? 1 : 0.97,
+                                duration: motionDuration(0.075),
+                                ease: ISLAND_MOTION.layersOut.ease,
+                            },
+                            0,
+                        ).to(
+                            shell,
+                            {
+                                width: dims.width,
+                                height: dims.height,
+                                borderRadius: dims.borderRadius,
+                                scaleX: 1,
+                                scaleY: 1,
+                                duration: resizeDur,
+                                ease: ISLAND_MOTION.shellResize.ease,
+                            },
+                            reduced ? 0 : 0.015,
+                        );
+                    }
                 }
             }
 
@@ -690,17 +728,27 @@ export function IslandShell() {
             const content = tabContentRef.current;
             if (!content || state !== "expanded") {
                 prevTabRef.current = activeTab;
+                prevSettingsOpenRef.current = isSettingsOpen;
                 return;
             }
 
             const prevTab = prevTabRef.current;
+            const prevSettings = prevSettingsOpenRef.current;
             prevTabRef.current = activeTab;
-            if (prevTab === activeTab) return;
+            prevSettingsOpenRef.current = isSettingsOpen;
+            if (prevTab === activeTab && prevSettings === isSettingsOpen) return;
 
             tabTlRef.current?.kill();
 
             const reduced = prefersReducedMotion();
-            const direction = TAB_ORDER[activeTab] > TAB_ORDER[prevTab] ? 1 : -1;
+            const direction =
+                isSettingsOpen !== prevSettings
+                    ? isSettingsOpen
+                        ? 1
+                        : -1
+                    : TAB_ORDER[activeTab] > TAB_ORDER[prevTab]
+                      ? 1
+                      : -1;
             const targets = content.querySelectorAll('[data-layer="body"], [data-layer="footer"]');
             const animatedNodes = targets.length > 0 ? targets : content;
 
@@ -721,7 +769,7 @@ export function IslandShell() {
                 },
             );
         },
-        { scope: shellRef, dependencies: [activeTab] },
+        { scope: shellRef, dependencies: [activeTab, isSettingsOpen] },
     );
 
     useEffect(() => {
@@ -754,9 +802,12 @@ export function IslandShell() {
             }
 
             clearTimers();
-            if (useIslandStore.getState().state === "expanded") {
+            const store = useIslandStore.getState();
+            if (store.state === "expanded" && !store.isRecordingShortcut) {
                 collapseTimerRef.current = window.setTimeout(() => {
-                    useIslandStore.getState().collapse();
+                    if (!useIslandStore.getState().isRecordingShortcut) {
+                        useIslandStore.getState().collapse();
+                    }
                 }, COLLAPSE_GRACE_MS);
             }
         })
@@ -778,7 +829,8 @@ export function IslandShell() {
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && useIslandStore.getState().state === "expanded") {
+            const store = useIslandStore.getState();
+            if (e.key === "Escape" && store.state === "expanded" && !store.isRecordingShortcut) {
                 clearTimers();
                 collapse();
             }
@@ -839,9 +891,11 @@ export function IslandShell() {
             });
         }
 
-        if (state === "expanded") {
+        if (state === "expanded" && !useIslandStore.getState().isRecordingShortcut) {
             collapseTimerRef.current = window.setTimeout(() => {
-                collapse();
+                if (!useIslandStore.getState().isRecordingShortcut) {
+                    collapse();
+                }
             }, COLLAPSE_GRACE_MS);
         }
     };
@@ -926,16 +980,17 @@ export function IslandShell() {
                 style={{ opacity: showAlbumBackdrop ? 1 : 0 }}
             >
                 {mediaThumbnail && (
-                    <img
+                    <CrossfadeImage
                         src={mediaThumbnail}
-                        alt=""
-                        className="absolute inset-y-0 right-0 h-full w-[62%] object-cover"
+                        className="absolute inset-y-0 right-0 h-full w-[62%]"
                         style={{
-                            opacity: state === "compact" ? 0.34 : theme === "crystal" ? 0.42 : 0.62,
                             WebkitMaskImage:
                                 "linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 45%, rgba(0,0,0,0.16) 78%, transparent 100%)",
                             maskImage:
                                 "linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 45%, rgba(0,0,0,0.16) 78%, transparent 100%)",
+                        }}
+                        imgStyle={{
+                            opacity: state === "compact" ? 0.34 : theme === "crystal" ? 0.42 : 0.62,
                         }}
                     />
                 )}
@@ -971,8 +1026,8 @@ export function IslandShell() {
                 }}
             >
                 {compactSource === "focus" && <CompactFocus vertical={side} />}
-                {compactSource === "media" && <CompactMedia vertical={side} />}
-                {compactSource === "both" && <CompactDual vertical={side} />}
+                {compactSource === "media" && <CompactMedia vertical={side} anchor={anchor} />}
+                {compactSource === "both" && <CompactDual vertical={side} anchor={anchor} />}
             </div>
 
             <div
@@ -980,19 +1035,46 @@ export function IslandShell() {
                 aria-hidden={state !== "expanded"}
                 className="absolute z-10 flex flex-col p-4 opacity-0"
                 style={{
-                    ...getAnchorPinnedStyle(anchor, 400, 176),
+                    ...getAnchorPinnedStyle(anchor, expandedDims.width, expandedDims.height),
                     pointerEvents: state === "expanded" ? "auto" : "none",
                     willChange: "opacity",
                 }}
             >
-                <div data-layer="header" className="mb-3.5 flex h-7.5 shrink-0 items-center justify-center">
-                    <SegmentedTabs activeTab={activeTab} onSelect={setActiveTab} />
+                <div data-layer="header" className="relative mb-3 flex h-7.5 shrink-0 items-center justify-center">
+                    <SegmentedTabs activeTab={activeTab} onSelect={setActiveTab} dimmed={isSettingsOpen} />
+
+                    <button
+                        type="button"
+                        onClick={toggleSettings}
+                        aria-label={isSettingsOpen ? "Fechar configurações" : "Abrir configurações"}
+                        aria-pressed={isSettingsOpen}
+                        title={isSettingsOpen ? "Voltar ao módulo" : "Configurações"}
+                        className="absolute right-0 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,border-color,transform] duration-140 outline-none hover:bg-(--surface-hover) active:scale-[0.92]"
+                        style={{
+                            background: isSettingsOpen ? "var(--surface-elevated)" : "transparent",
+                            border: `1px solid ${isSettingsOpen ? "var(--rim-base)" : "transparent"}`,
+                            color: isSettingsOpen ? "var(--ink-primary)" : "var(--ink-secondary)",
+                        }}
+                    >
+                        <Settings
+                            size={14}
+                            strokeWidth={1.8}
+                            className="transition-transform duration-200 ease-out"
+                            style={{ transform: isSettingsOpen ? "rotate(45deg)" : "rotate(0deg)" }}
+                        />
+                    </button>
                 </div>
 
-                <div ref={tabContentRef} className="h-25 w-full shrink-0">
-                    {activeTab === "media" && <MediaModule />}
-                    {activeTab === "shelf" && <ShelfModule />}
-                    {activeTab === "focus" && <FocusModule />}
+                <div ref={tabContentRef} className="min-h-0 w-full flex-1">
+                    {isSettingsOpen ? (
+                        <SettingsModule />
+                    ) : (
+                        <>
+                            {activeTab === "media" && <MediaModule />}
+                            {activeTab === "shelf" && <ShelfModule />}
+                            {activeTab === "focus" && <FocusModule />}
+                        </>
+                    )}
                 </div>
             </div>
         </div>

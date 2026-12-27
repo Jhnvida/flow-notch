@@ -119,6 +119,48 @@ pub fn apply_non_intrusive_styles(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+pub fn set_keyboard_capture(window: &WebviewWindow, enabled: bool) -> tauri::Result<()> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    };
+
+    let raw_hwnd = window.hwnd()?;
+    let hwnd = HWND(raw_hwnd.0);
+
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let new_style = if enabled {
+            (ex_style & !(WS_EX_NOACTIVATE.0 as isize)) | (WS_EX_TOOLWINDOW.0 as isize)
+        } else {
+            ex_style | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOOLWINDOW.0 as isize)
+        };
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style);
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+
+    if enabled {
+        let _ = window.set_focus();
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn set_keyboard_capture(_window: &WebviewWindow, _enabled: bool) -> tauri::Result<()> {
+    Ok(())
+}
+
 #[cfg(not(windows))]
 pub fn apply_non_intrusive_styles(_window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())

@@ -13,9 +13,10 @@ const TABS: { id: IslandTab; label: string }[] = [
 interface SegmentedTabsProps {
     activeTab: IslandTab;
     onSelect: (tab: IslandTab) => void;
+    dimmed?: boolean;
 }
 
-export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
+export function SegmentedTabs({ activeTab, onSelect, dimmed = false }: SegmentedTabsProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const indicatorRef = useRef<HTMLSpanElement>(null);
     const indicatorTlRef = useRef<gsap.core.Timeline | null>(null);
@@ -41,7 +42,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
                     width: targetWidth,
                     scaleX: 1,
                     scaleY: 1,
-                    autoAlpha: 1,
+                    autoAlpha: dimmed ? 0.25 : 1,
                 });
                 hasInitializedRef.current = true;
                 return;
@@ -58,7 +59,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
                 {
                     x: targetX,
                     width: targetWidth,
-                    autoAlpha: 1,
+                    autoAlpha: dimmed ? 0.25 : 1,
                     duration: dur,
                     ease: ISLAND_MOTION.tabIndicator.ease,
                 },
@@ -89,7 +90,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
 
             indicatorTlRef.current = tl;
         },
-        { scope: containerRef, dependencies: [activeTab] },
+        { scope: containerRef, dependencies: [activeTab, dimmed] },
     );
 
     useGSAP(
@@ -118,7 +119,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
                 style={{
                     background: "var(--surface-elevated)",
                     boxShadow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)",
-                    willChange: "transform, width",
+                    willChange: "transform, width, opacity",
                 }}
             />
 
@@ -136,7 +137,7 @@ export function SegmentedTabs({ activeTab, onSelect }: SegmentedTabsProps) {
                         onClick={() => onSelect(tab.id)}
                         className="relative z-10 flex h-6.5 cursor-pointer items-center justify-center rounded-full px-3.5 text-[12px] leading-none font-medium transition-[color,transform] duration-120 outline-none active:scale-[0.95]"
                         style={{
-                            color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
+                            color: isActive && !dimmed ? "var(--ink-primary)" : "var(--ink-secondary)",
                         }}
                     >
                         {tab.label}

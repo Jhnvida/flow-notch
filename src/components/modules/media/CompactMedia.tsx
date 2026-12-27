@@ -1,6 +1,14 @@
 import { useMediaStore } from "../../../stores/useMediaStore";
+import type { AnchorPosition } from "../../../types";
+import { CrossfadeImage } from "../../ui/CrossfadeImage";
+import { CompactProgressBar } from "./CompactProgressBar";
 
-export function CompactMedia({ vertical = false }: { vertical?: boolean }) {
+interface CompactMediaProps {
+    vertical?: boolean;
+    anchor: AnchorPosition;
+}
+
+export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
     const title = useMediaStore((s) => s.title);
     const thumbnail = useMediaStore((s) => s.thumbnail);
     const isPlaying = useMediaStore((s) => s.isPlaying);
@@ -8,13 +16,12 @@ export function CompactMedia({ vertical = false }: { vertical?: boolean }) {
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-between gap-2.5 py-3">
+            <div className="relative flex h-full w-full flex-col items-center justify-between gap-2.5 py-3">
                 <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden">
                     {thumbnail && (
-                        <img
+                        <CrossfadeImage
                             src={thumbnail}
-                            alt=""
-                            className="h-5 w-5 shrink-0 rounded-[5px] object-cover"
+                            className="h-5 w-5 shrink-0 rounded-[5px]"
                             style={{ border: "1px solid var(--rim-base)" }}
                         />
                     )}
@@ -36,30 +43,31 @@ export function CompactMedia({ vertical = false }: { vertical?: boolean }) {
                         return (
                             <span
                                 key={idx}
-                                className="block h-0.5 w-full rounded-full transition-transform duration-75 ease-out"
+                                className="block h-0.5 w-full rounded-full transition-[transform,opacity] duration-150 ease-out"
                                 style={{
                                     background: "var(--ink-primary)",
-                                    opacity: isPlaying ? 0.88 : 0.32,
+                                    opacity: isPlaying ? 0.88 : 0.28,
                                     transformOrigin: "center center",
                                     transform: `scaleX(${scaleX.toFixed(3)})`,
-                                    willChange: "transform",
+                                    willChange: "transform, opacity",
                                 }}
                             />
                         );
                     })}
                 </div>
+
+                <CompactProgressBar vertical anchor={anchor} />
             </div>
         );
     }
 
     return (
-        <div className="flex h-full w-full items-center justify-between gap-2.5 px-3">
+        <div className="relative flex h-full w-full items-center justify-between gap-2.5 px-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 {thumbnail && (
-                    <img
+                    <CrossfadeImage
                         src={thumbnail}
-                        alt=""
-                        className="h-5 w-5 shrink-0 rounded-[5px] object-cover"
+                        className="h-5 w-5 shrink-0 rounded-[5px]"
                         style={{ border: "1px solid var(--rim-base)" }}
                     />
                 )}
@@ -77,18 +85,20 @@ export function CompactMedia({ vertical = false }: { vertical?: boolean }) {
                     return (
                         <span
                             key={idx}
-                            className="block h-full w-0.5 rounded-full transition-transform duration-75 ease-out"
+                            className="block h-full w-0.5 rounded-full transition-[transform,opacity] duration-150 ease-out"
                             style={{
                                 background: "var(--ink-primary)",
-                                opacity: isPlaying ? 0.88 : 0.32,
+                                opacity: isPlaying ? 0.88 : 0.28,
                                 transformOrigin: "center center",
                                 transform: `scaleY(${scaleY.toFixed(3)})`,
-                                willChange: "transform",
+                                willChange: "transform, opacity",
                             }}
                         />
                     );
                 })}
             </div>
+
+            <CompactProgressBar anchor={anchor} />
         </div>
     );
 }

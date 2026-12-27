@@ -10,6 +10,7 @@ export function getIslandDimensions(
     _activeTab: IslandTab,
     compactSource: CompactSource,
     anchor: AnchorPosition = "top-center",
+    isSettingsOpen = false,
 ): IslandDimensions {
     const side = isSideAnchor(anchor);
 
@@ -40,6 +41,10 @@ export function getIslandDimensions(
         return { width: 240, height: 36, borderRadius: 18 };
     }
 
+    if (isSettingsOpen) {
+        return { width: 400, height: 296, borderRadius: 14 };
+    }
+
     return { width: 400, height: 176, borderRadius: 14 };
 }
 
@@ -49,9 +54,15 @@ interface IslandStore {
     compactSource: CompactSource;
     theme: GlassTheme;
     anchor: AnchorPosition;
+    isSettingsOpen: boolean;
+    isRecordingShortcut: boolean;
     expand: (tab?: IslandTab) => void;
     collapse: () => void;
     setActiveTab: (tab: IslandTab) => void;
+    openSettings: () => void;
+    closeSettings: () => void;
+    toggleSettings: () => void;
+    setRecordingShortcut: (recording: boolean) => void;
     setCompactSource: (source: CompactSource) => void;
     setTheme: (theme: GlassTheme) => void;
     setAnchor: (anchor: AnchorPosition) => void;
@@ -64,19 +75,37 @@ export const useIslandStore = create<IslandStore>((set, get) => ({
     compactSource: null,
     theme: "smoked",
     anchor: "top-center",
+    isSettingsOpen: false,
+    isRecordingShortcut: false,
 
     expand: (tab) =>
         set((prev) => ({
             state: "expanded",
             activeTab: tab ?? prev.activeTab,
+            isSettingsOpen: tab ? false : prev.isSettingsOpen,
         })),
 
     collapse: () =>
         set((prev) => ({
             state: prev.compactSource ? "compact" : "idle",
+            isSettingsOpen: false,
+            isRecordingShortcut: false,
         })),
 
-    setActiveTab: (tab) => set({ activeTab: tab }),
+    setActiveTab: (tab) => set({ activeTab: tab, isSettingsOpen: false, isRecordingShortcut: false }),
+
+    openSettings: () => set({ state: "expanded", isSettingsOpen: true }),
+
+    closeSettings: () => set({ isSettingsOpen: false, isRecordingShortcut: false }),
+
+    toggleSettings: () =>
+        set((prev) =>
+            prev.isSettingsOpen
+                ? { isSettingsOpen: false, isRecordingShortcut: false }
+                : { state: "expanded", isSettingsOpen: true },
+        ),
+
+    setRecordingShortcut: (isRecordingShortcut) => set({ isRecordingShortcut }),
 
     setCompactSource: (source) =>
         set((prev) => {

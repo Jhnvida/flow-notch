@@ -212,6 +212,15 @@ pub async fn shortcut_resume(app: AppHandle) -> ShortcutStatus {
 }
 
 #[tauri::command]
+pub fn window_set_keyboard_capture(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if let Some(main_win) = app.get_webview_window("main") {
+        windows::set_keyboard_capture(&main_win, enabled)
+            .map_err(|e| format!("Falha ao alternar captura de teclado: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn app_quit(app: AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     let _ = app.global_shortcut().unregister_all();

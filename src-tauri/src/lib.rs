@@ -136,6 +136,7 @@ pub fn run() {
             commands::shortcut_resume,
             commands::window_drag_start,
             commands::window_set_anchor,
+            commands::window_set_keyboard_capture,
             commands::app_quit
         ])
         .run(tauri::generate_context!())

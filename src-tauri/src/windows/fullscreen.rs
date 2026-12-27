@@ -21,8 +21,8 @@ pub fn start_fullscreen_watcher(
         QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-        IsWindowVisible, WS_CAPTION,
+        GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, HWND_TOPMOST,
+        IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WS_CAPTION,
     };
 
     thread::spawn(move || {
@@ -32,6 +32,7 @@ pub fn start_fullscreen_watcher(
         };
         let self_hwnd = HWND(raw_self);
         let mut hidden_by_fullscreen = false;
+        let mut topmost_refresh_ticks: u8 = 0;
 
         let is_shell_class = |hwnd: HWND| -> bool {
             let mut buf = [0u16; 64];
@@ -58,14 +59,36 @@ pub fn start_fullscreen_watcher(
 
             let manually_hidden = user_hidden.load(Ordering::Relaxed);
 
-            if !auto_hide || manually_hidden {
-                if hidden_by_fullscreen && !manually_hidden {
+            if manually_hidden {
+                thread::sleep(Duration::from_millis(350));
+                continue;
+            }
+
+            if !auto_hide {
+                if hidden_by_fullscreen {
                     let _ = window.show();
                     hidden_by_fullscreen = false;
+                }
+                topmost_refresh_ticks = topmost_refresh_ticks.wrapping_add(1);
+                if topmost_refresh_ticks >= 4 {
+                    topmost_refresh_ticks = 0;
+                    unsafe {
+                        let _ = SetWindowPos(
+                            self_hwnd,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                    }
                 }
                 thread::sleep(Duration::from_millis(350));
                 continue;
             }
+
+            topmost_refresh_ticks = 0;
 
             let is_fullscreen = unsafe {
                 let mut d3d_full = false;
