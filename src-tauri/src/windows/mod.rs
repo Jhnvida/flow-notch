@@ -1,5 +1,4 @@
 pub mod fullscreen;
-pub mod preview;
 pub mod snap;
 
 pub use snap::{AnchorPosition, AnchorState, DraggingState};

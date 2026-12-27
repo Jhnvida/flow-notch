@@ -28,7 +28,6 @@ import { SegmentedTabs } from "./SegmentedTabs";
 
 const HOVER_INTENT_MS = 130;
 const COLLAPSE_GRACE_MS = 320;
-const POST_DRAG_GRACE_MS = 600;
 const TAB_ORDER: Record<IslandTab, number> = {
     media: 0,
     shelf: 1,
@@ -100,7 +99,6 @@ export function IslandShell() {
     const prevTabRef = useRef<IslandTab>(activeTab);
     const hasMountedRef = useRef(false);
     const didDragRef = useRef(false);
-    const postDragGraceUntilRef = useRef(0);
     const [isDraggingWindow, setIsDraggingWindow] = useState(false);
 
     const specularXTo = useRef<gsap.QuickToFunc | null>(null);
@@ -246,8 +244,14 @@ export function IslandShell() {
             .catch(() => {});
 
         listen("window://drag-ended", () => {
+            clearTimers();
+            didDragRef.current = false;
             setIsDraggingWindow(false);
-            postDragGraceUntilRef.current = Date.now() + POST_DRAG_GRACE_MS;
+
+            if (useIslandStore.getState().state === "expanded") {
+                useIslandStore.getState().collapse();
+            }
+
             if (shellRef.current) {
                 const reduced = prefersReducedMotion();
                 if (reduced) {
@@ -433,6 +437,7 @@ export function IslandShell() {
             prevStateRef.current = state;
 
             morphTlRef.current?.kill();
+            gsap.killTweensOf([expandedEl, compactEl, ...allLayers]);
 
             const reduced = prefersReducedMotion();
             const tl = gsap.timeline({
@@ -616,6 +621,12 @@ export function IslandShell() {
                 }
             } else {
                 const resizeDur = motionDuration(ISLAND_MOTION.shellResize.duration);
+                if (state !== "expanded") {
+                    tl.set(expandedEl, { autoAlpha: 0 }, 0);
+                    if (allLayers.length > 0) {
+                        tl.set(allLayers, { autoAlpha: 0 }, 0);
+                    }
+                }
                 if (state === "compact") {
                     tl.to(
                         shell,
@@ -743,9 +754,6 @@ export function IslandShell() {
             }
 
             clearTimers();
-            if (Date.now() < postDragGraceUntilRef.current) {
-                return;
-            }
             if (useIslandStore.getState().state === "expanded") {
                 collapseTimerRef.current = window.setTimeout(() => {
                     useIslandStore.getState().collapse();

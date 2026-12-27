@@ -415,7 +415,6 @@ fn resolve_monitor_at_point(
 
 #[cfg(windows)]
 pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
-    use crate::windows::preview::NativeSnapPreview;
     use std::thread;
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{HWND, POINT, RECT};
@@ -448,18 +447,12 @@ pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
         }
     };
 
-    let (edge_margin, initial_monitor_idx, is_crystal) = app
+    let (edge_margin, initial_monitor_idx) = app
         .state::<SettingsState>()
         .0
         .lock()
-        .map(|s| {
-            (
-                s.top_margin,
-                s.monitor_index,
-                settings::resolve_effective_theme(&s.theme) == "crystal",
-            )
-        })
-        .unwrap_or((6.0, 0, false));
+        .map(|s| (s.top_margin, s.monitor_index))
+        .unwrap_or((6.0, 0));
 
     let bounds = *app
         .state::<IslandBoundsState>()
@@ -476,7 +469,6 @@ pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
 
     let app_clone = app.clone();
     thread::spawn(move || {
-        let preview = NativeSnapPreview::new();
         let hwnd = HWND(raw_hwnd_addr as *mut std::ffi::c_void);
 
         let mut start_cursor = POINT { x: 0, y: 0 };
@@ -522,7 +514,6 @@ pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
         let mut best_monitor_idx = initial_monitor_idx;
         let mut best_work = initial_work;
         let mut best_scale = initial_scale;
-        let mut last_preview_state: Option<(usize, AnchorPosition)> = None;
         let mut cancelled = false;
 
         loop {
@@ -594,7 +585,7 @@ pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
                     let pill_cx = (pl + pr) as f64 / 2.0;
                     let pill_cy = (pt + pb) as f64 / 2.0;
 
-                    let candidate = find_nearest_anchor(
+                    best_anchor = find_nearest_anchor(
                         work,
                         (pill_w, pill_h),
                         (pill_cx, pill_cy),
@@ -602,36 +593,10 @@ pub fn start_magnetic_drag(app: AppHandle) -> Result<(), String> {
                         scale,
                         Some(best_anchor),
                     );
-                    best_anchor = candidate;
-
-                    if last_preview_state != Some((mon_idx, candidate)) {
-                        last_preview_state = Some((mon_idx, candidate));
-                        if let Some(ref ghost) = preview {
-                            let (pw_log, ph_log, pr_log) =
-                                preview_dimensions_for_anchor(bounds, candidate);
-                            let pw = (pw_log * scale).round() as i32;
-                            let ph = (ph_log * scale).round() as i32;
-                            let (cx, cy) = compute_anchor_center(
-                                work,
-                                pw,
-                                ph,
-                                candidate,
-                                edge_margin,
-                                scale,
-                            );
-                            let gx = (cx - pw as f64 / 2.0).round() as i32;
-                            let gy = (cy - ph as f64 / 2.0).round() as i32;
-                            ghost.show_at(gx, gy, pw, ph, (pr_log * scale) as f32, is_crystal);
-                        }
-                    }
                 }
             }
 
             thread::sleep(Duration::from_millis(8));
-        }
-
-        if let Some(ref ghost) = preview {
-            ghost.hide();
         }
 
         let (target_anchor, target_monitor_idx, target_work, target_scale) = if cancelled {
