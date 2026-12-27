@@ -8,7 +8,15 @@ import { useFocusStore } from "../../stores/useFocusStore";
 import { getIslandDimensions, isSideAnchor, useIslandStore } from "../../stores/useIslandStore";
 import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
 import { useShelfStore } from "../../stores/useShelfStore";
-import { getAnchorOffset, ISLAND_MOTION } from "../../styles/motion";
+import {
+    EASE_MORPH,
+    EASE_SNAP,
+    getAnchorOffset,
+    getMorphSquash,
+    ISLAND_MOTION,
+    motionDuration,
+    prefersReducedMotion,
+} from "../../styles/motion";
 import type { AnchorPosition, IslandState, IslandTab } from "../../types";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
@@ -18,7 +26,7 @@ import { ShelfModule } from "../modules/shelf/ShelfModule";
 import { CompactDual } from "./CompactDual";
 import { SegmentedTabs } from "./SegmentedTabs";
 
-const HOVER_INTENT_MS = 200;
+const HOVER_INTENT_MS = 130;
 const COLLAPSE_GRACE_MS = 320;
 const POST_DRAG_GRACE_MS = 600;
 const TAB_ORDER: Record<IslandTab, number> = {
@@ -86,6 +94,7 @@ export function IslandShell() {
     const hoverTimerRef = useRef<number | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
     const morphTlRef = useRef<gsap.core.Timeline | null>(null);
+    const tabTlRef = useRef<gsap.core.Timeline | null>(null);
 
     const prevStateRef = useRef<IslandState>(state);
     const prevTabRef = useRef<IslandTab>(activeTab);
@@ -240,12 +249,31 @@ export function IslandShell() {
             setIsDraggingWindow(false);
             postDragGraceUntilRef.current = Date.now() + POST_DRAG_GRACE_MS;
             if (shellRef.current) {
-                gsap.to(shellRef.current, {
-                    scale: 1,
-                    duration: 0.16,
-                    ease: ISLAND_MOTION.hoverBreath.ease,
-                    overwrite: "auto",
-                });
+                const reduced = prefersReducedMotion();
+                if (reduced) {
+                    gsap.to(shellRef.current, {
+                        scale: 1,
+                        scaleX: 1,
+                        scaleY: 1,
+                        duration: motionDuration(0.12),
+                        ease: EASE_SNAP,
+                        overwrite: "auto",
+                    });
+                } else {
+                    gsap.timeline({ defaults: { overwrite: "auto" } })
+                        .to(shellRef.current, {
+                            scaleX: 0.985,
+                            scaleY: 0.985,
+                            duration: 0.065,
+                            ease: EASE_SNAP,
+                        })
+                        .to(shellRef.current, {
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: 0.16,
+                            ease: EASE_MORPH,
+                        });
+                }
             }
         })
             .then((fn) => {
@@ -305,6 +333,21 @@ export function IslandShell() {
                     useShelfStore.getState().setDragOver(false);
                     void useShelfStore.getState().addPaths(payload.paths);
                     useIslandStore.getState().expand("shelf");
+                    if (shellRef.current && !prefersReducedMotion()) {
+                        gsap.timeline({ defaults: { overwrite: "auto" } })
+                            .to(shellRef.current, {
+                                scaleX: 1.014,
+                                scaleY: 1.014,
+                                duration: 0.08,
+                                ease: EASE_SNAP,
+                            })
+                            .to(shellRef.current, {
+                                scaleX: 1,
+                                scaleY: 1,
+                                duration: 0.17,
+                                ease: EASE_MORPH,
+                            });
+                    }
                 } else {
                     useShelfStore.getState().setDragOver(false);
                 }
@@ -391,6 +434,7 @@ export function IslandShell() {
 
             morphTlRef.current?.kill();
 
+            const reduced = prefersReducedMotion();
             const tl = gsap.timeline({
                 defaults: { overwrite: "auto" },
             });
@@ -401,8 +445,8 @@ export function IslandShell() {
                         compactEl,
                         {
                             autoAlpha: 0,
-                            scale: 0.96,
-                            duration: 0.08,
+                            scale: reduced ? 1 : 0.96,
+                            duration: motionDuration(0.075),
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
@@ -411,108 +455,167 @@ export function IslandShell() {
                     tl.set(compactEl, { autoAlpha: 0 }, 0);
                 }
 
+                const expandDur = motionDuration(ISLAND_MOTION.shellExpand.duration);
                 tl.set(expandedEl, { autoAlpha: 1 }, 0).to(
                     shell,
                     {
                         width: dims.width,
                         height: dims.height,
                         borderRadius: dims.borderRadius,
-                        scale: 1,
-                        duration: ISLAND_MOTION.shellExpand.duration,
+                        duration: expandDur,
                         ease: ISLAND_MOTION.shellExpand.ease,
                     },
                     0,
                 );
 
-                if (headerLayer) {
-                    tl.fromTo(
-                        headerLayer,
-                        { autoAlpha: 0, x: anchorVec.x * 0.4, y: anchorVec.y * -0.4 },
+                if (!reduced) {
+                    const squash = getMorphSquash(anchor, true);
+                    tl.to(
+                        shell,
                         {
-                            autoAlpha: 1,
-                            x: 0,
-                            y: 0,
-                            duration: ISLAND_MOTION.layerHeaderIn.duration,
-                            ease: ISLAND_MOTION.layerHeaderIn.ease,
+                            scaleX: squash.scaleX,
+                            scaleY: squash.scaleY,
+                            duration: expandDur * 0.36,
+                            ease: EASE_SNAP,
                         },
-                        ISLAND_MOTION.layerHeaderIn.at,
+                        0,
+                    ).to(
+                        shell,
+                        {
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: expandDur * 0.72,
+                            ease: EASE_MORPH,
+                        },
+                        expandDur * 0.32,
                     );
+                } else {
+                    tl.to(shell, { scaleX: 1, scaleY: 1, duration: expandDur, ease: EASE_SNAP }, 0);
                 }
 
-                if (bodyLayer) {
-                    tl.fromTo(
-                        bodyLayer,
-                        { autoAlpha: 0, x: anchorVec.x, y: anchorVec.y, scale: 0.985 },
-                        {
-                            autoAlpha: 1,
-                            x: 0,
-                            y: 0,
-                            scale: 1,
-                            duration: ISLAND_MOTION.layerBodyIn.duration,
-                            ease: ISLAND_MOTION.layerBodyIn.ease,
-                        },
-                        ISLAND_MOTION.layerBodyIn.at,
-                    );
-                }
+                const animateLayerIn = (
+                    el: Element | null,
+                    offsetX: number,
+                    offsetY: number,
+                    startScale: number,
+                    duration: number,
+                    at: number,
+                    ease: gsap.EaseFunction | string,
+                ) => {
+                    if (!el) return;
+                    const currentOpacity = Number(gsap.getProperty(el, "opacity")) || 0;
+                    const dur = motionDuration(duration);
+                    if (reduced || currentOpacity > 0.15) {
+                        tl.to(el, { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: dur, ease }, reduced ? 0 : at * 0.5);
+                    } else {
+                        tl.fromTo(
+                            el,
+                            { autoAlpha: 0, x: offsetX, y: offsetY, scale: startScale },
+                            { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: dur, ease },
+                            at,
+                        );
+                    }
+                };
 
-                if (footerLayer) {
-                    tl.fromTo(
-                        footerLayer,
-                        { autoAlpha: 0, x: anchorVec.x * 0.7, y: anchorVec.y * 0.7 },
-                        {
-                            autoAlpha: 1,
-                            x: 0,
-                            y: 0,
-                            duration: ISLAND_MOTION.layerFooterIn.duration,
-                            ease: ISLAND_MOTION.layerFooterIn.ease,
-                        },
-                        ISLAND_MOTION.layerFooterIn.at,
-                    );
-                }
+                animateLayerIn(
+                    headerLayer,
+                    anchorVec.x * 0.35,
+                    anchorVec.y * 0.35,
+                    0.99,
+                    ISLAND_MOTION.layerHeaderIn.duration,
+                    ISLAND_MOTION.layerHeaderIn.at,
+                    ISLAND_MOTION.layerHeaderIn.ease,
+                );
+                animateLayerIn(
+                    bodyLayer,
+                    anchorVec.x,
+                    anchorVec.y,
+                    0.982,
+                    ISLAND_MOTION.layerBodyIn.duration,
+                    ISLAND_MOTION.layerBodyIn.at,
+                    ISLAND_MOTION.layerBodyIn.ease,
+                );
+                animateLayerIn(
+                    footerLayer,
+                    anchorVec.x * 0.65,
+                    anchorVec.y * 0.65,
+                    0.99,
+                    ISLAND_MOTION.layerFooterIn.duration,
+                    ISLAND_MOTION.layerFooterIn.at,
+                    ISLAND_MOTION.layerFooterIn.ease,
+                );
             } else if (state !== "expanded" && prevState === "expanded") {
+                const outDur = motionDuration(ISLAND_MOTION.layersOut.duration);
+                const collapseDur = motionDuration(ISLAND_MOTION.shellCollapse.duration);
+
                 if (allLayers.length > 0) {
                     tl.to(
                         allLayers,
                         {
                             autoAlpha: 0,
-                            x: anchorVec.x * -0.4,
-                            y: anchorVec.y * -0.4,
-                            duration: ISLAND_MOTION.layersOut.duration,
+                            x: reduced ? 0 : anchorVec.x * 0.35,
+                            y: reduced ? 0 : anchorVec.y * 0.35,
+                            duration: outDur,
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
                     );
                 }
 
-                tl.set(expandedEl, { autoAlpha: 0 }, ISLAND_MOTION.layersOut.duration).to(
+                tl.set(expandedEl, { autoAlpha: 0 }, outDur).to(
                     shell,
                     {
                         width: dims.width,
                         height: dims.height,
                         borderRadius: dims.borderRadius,
-                        scale: 1,
-                        duration: ISLAND_MOTION.shellCollapse.duration,
+                        duration: collapseDur,
                         ease: ISLAND_MOTION.shellCollapse.ease,
                     },
-                    0.02,
+                    reduced ? 0 : 0.015,
                 );
+
+                if (!reduced) {
+                    const squash = getMorphSquash(anchor, false);
+                    tl.to(
+                        shell,
+                        {
+                            scaleX: squash.scaleX,
+                            scaleY: squash.scaleY,
+                            duration: collapseDur * 0.38,
+                            ease: EASE_SNAP,
+                        },
+                        0.015,
+                    ).to(
+                        shell,
+                        {
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: collapseDur * 0.68,
+                            ease: EASE_MORPH,
+                        },
+                        0.015 + collapseDur * 0.34,
+                    );
+                } else {
+                    tl.to(shell, { scaleX: 1, scaleY: 1, duration: collapseDur, ease: EASE_SNAP }, 0);
+                }
 
                 if (state === "compact") {
                     tl.fromTo(
                         compactEl,
-                        { autoAlpha: 0, scale: 0.96 },
+                        { autoAlpha: 0, scale: reduced ? 1 : 0.96 },
                         {
                             autoAlpha: 1,
                             scale: 1,
-                            duration: 0.2,
-                            ease: ISLAND_MOTION.shellCollapse.ease,
+                            duration: motionDuration(0.17),
+                            ease: ISLAND_MOTION.layerBodyIn.ease,
                         },
-                        0.07,
+                        reduced ? 0 : 0.06,
                     );
                 } else {
                     tl.set(compactEl, { autoAlpha: 0 }, 0);
                 }
             } else {
+                const resizeDur = motionDuration(ISLAND_MOTION.shellResize.duration);
                 if (state === "compact") {
                     tl.to(
                         shell,
@@ -520,29 +623,30 @@ export function IslandShell() {
                             width: dims.width,
                             height: dims.height,
                             borderRadius: dims.borderRadius,
-                            scale: 1,
-                            duration: ISLAND_MOTION.shellResize.duration,
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: resizeDur,
                             ease: ISLAND_MOTION.shellResize.ease,
                         },
                         0,
                     ).fromTo(
                         compactEl,
-                        { autoAlpha: 0, scale: 0.97 },
+                        { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
                         {
                             autoAlpha: 1,
                             scale: 1,
-                            duration: 0.2,
-                            ease: ISLAND_MOTION.shellResize.ease,
+                            duration: motionDuration(0.17),
+                            ease: ISLAND_MOTION.layerBodyIn.ease,
                         },
-                        0.04,
+                        reduced ? 0 : 0.035,
                     );
                 } else {
                     tl.to(
                         compactEl,
                         {
                             autoAlpha: 0,
-                            scale: 0.97,
-                            duration: 0.08,
+                            scale: reduced ? 1 : 0.97,
+                            duration: motionDuration(0.075),
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
@@ -552,11 +656,12 @@ export function IslandShell() {
                             width: dims.width,
                             height: dims.height,
                             borderRadius: dims.borderRadius,
-                            scale: 1,
-                            duration: ISLAND_MOTION.shellResize.duration,
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: resizeDur,
                             ease: ISLAND_MOTION.shellResize.ease,
                         },
-                        0.015,
+                        reduced ? 0 : 0.015,
                     );
                 }
             }
@@ -581,23 +686,27 @@ export function IslandShell() {
             prevTabRef.current = activeTab;
             if (prevTab === activeTab) return;
 
+            tabTlRef.current?.kill();
+
+            const reduced = prefersReducedMotion();
             const direction = TAB_ORDER[activeTab] > TAB_ORDER[prevTab] ? 1 : -1;
             const targets = content.querySelectorAll('[data-layer="body"], [data-layer="footer"]');
             const animatedNodes = targets.length > 0 ? targets : content;
 
-            gsap.fromTo(
+            tabTlRef.current = gsap.timeline({ defaults: { overwrite: "auto" } }).fromTo(
                 animatedNodes,
                 {
                     autoAlpha: 0,
-                    x: direction * 9,
+                    x: reduced ? 0 : direction * 8,
+                    y: reduced ? 0 : 2,
                 },
                 {
                     autoAlpha: 1,
                     x: 0,
-                    duration: ISLAND_MOTION.tabContent.duration,
-                    stagger: ISLAND_MOTION.tabContent.stagger,
+                    y: 0,
+                    duration: motionDuration(ISLAND_MOTION.tabContent.duration),
+                    stagger: reduced ? 0 : ISLAND_MOTION.tabContent.stagger,
                     ease: ISLAND_MOTION.tabContent.ease,
-                    overwrite: "auto",
                 },
             );
         },
@@ -683,9 +792,10 @@ export function IslandShell() {
         }
 
         if (state !== "expanded") {
-            if (shellRef.current) {
+            if (shellRef.current && !prefersReducedMotion()) {
                 gsap.to(shellRef.current, {
-                    scale: ISLAND_MOTION.hoverBreath.scale,
+                    scaleX: ISLAND_MOTION.hoverBreath.scale,
+                    scaleY: ISLAND_MOTION.hoverBreath.scale,
                     duration: ISLAND_MOTION.hoverBreath.duration,
                     ease: ISLAND_MOTION.hoverBreath.ease,
                     overwrite: "auto",
@@ -705,7 +815,7 @@ export function IslandShell() {
         if (specularRef.current) {
             gsap.to(specularRef.current, {
                 autoAlpha: 0,
-                duration: 0.22,
+                duration: 0.18,
                 ease: "power2.out",
                 overwrite: "auto",
             });
@@ -713,8 +823,9 @@ export function IslandShell() {
 
         if (state !== "expanded" && shellRef.current) {
             gsap.to(shellRef.current, {
-                scale: 1,
-                duration: 0.22,
+                scaleX: 1,
+                scaleY: 1,
+                duration: motionDuration(0.16),
                 ease: ISLAND_MOTION.hoverBreath.ease,
                 overwrite: "auto",
             });

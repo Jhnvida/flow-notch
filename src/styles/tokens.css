@@ -105,6 +105,7 @@
 }
 
 .liquid-glass-morph {
+    contain: layout style;
     will-change: width, height, border-radius, transform;
     transform: translateZ(0);
     backface-visibility: hidden;

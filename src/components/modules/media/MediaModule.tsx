@@ -2,7 +2,7 @@ import gsap from "gsap";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
-import { FLOW_EASE } from "../../../styles/motion";
+import { EASE_MORPH, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 
 export function MediaModule() {
     const hasSession = useMediaStore((s) => s.hasSession);
@@ -23,17 +23,37 @@ export function MediaModule() {
 
     const trackRef = useRef<HTMLDivElement>(null);
     const playIconRef = useRef<HTMLSpanElement>(null);
+    const prevIconRef = useRef<HTMLSpanElement>(null);
+    const nextIconRef = useRef<HTMLSpanElement>(null);
     const [displayPos, setDisplayPos] = useState(positionSecs);
     const [isDragging, setIsDragging] = useState(false);
 
     useEffect(() => {
         if (!playIconRef.current) return;
-        gsap.fromTo(
-            playIconRef.current,
-            { scale: 0.82, autoAlpha: 0.6 },
-            { scale: 1, autoAlpha: 1, duration: 0.18, ease: FLOW_EASE, overwrite: "auto" },
-        );
+        const reduced = prefersReducedMotion();
+        if (reduced) {
+            gsap.fromTo(
+                playIconRef.current,
+                { autoAlpha: 0.7 },
+                { autoAlpha: 1, duration: motionDuration(0.1), ease: EASE_SNAP, overwrite: "auto" },
+            );
+            return;
+        }
+        gsap.timeline({ defaults: { overwrite: "auto" } })
+            .fromTo(
+                playIconRef.current,
+                { scale: 0.82, autoAlpha: 0.65 },
+                { scale: 1.05, autoAlpha: 1, duration: 0.085, ease: EASE_SNAP },
+            )
+            .to(playIconRef.current, { scale: 1, duration: 0.09, ease: EASE_MORPH });
     }, [isPlaying]);
+
+    const kickSkip = (el: HTMLSpanElement | null, dir: -1 | 1) => {
+        if (!el || prefersReducedMotion()) return;
+        gsap.timeline({ defaults: { overwrite: "auto" } })
+            .to(el, { x: dir * 2.5, duration: 0.055, ease: EASE_SNAP })
+            .to(el, { x: 0, duration: 0.11, ease: EASE_MORPH });
+    };
 
     useEffect(() => {
         if (!isDragging) {
@@ -121,7 +141,7 @@ export function MediaModule() {
                         }}
                     >
                         <div
-                            className="relative h-0.75 w-full overflow-hidden rounded-full transition-[height] duration-150 group-hover:h-1.25"
+                            className="relative h-0.75 w-full rounded-full transition-[height] duration-140 group-hover:h-1.25"
                             style={{ background: "var(--surface-elevated)" }}
                         >
                             <div
@@ -131,6 +151,19 @@ export function MediaModule() {
                                     background: "var(--ink-primary)",
                                 }}
                             />
+                            {hasSession && canSeek && durationSecs > 0 && (
+                                <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-140 ${
+                                        isDragging ? "scale-110" : "scale-0 group-hover:scale-100"
+                                    }`}
+                                    style={{
+                                        left: `${progressPct}%`,
+                                        background: "var(--ink-primary)",
+                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.35)",
+                                    }}
+                                />
+                            )}
                         </div>
                     </div>
 
@@ -139,16 +172,21 @@ export function MediaModule() {
                     </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5">
                     <button
                         type="button"
                         disabled={!hasSession || !canPrevious}
-                        onClick={previous}
+                        onClick={() => {
+                            kickSkip(prevIconRef.current, -1);
+                            previous();
+                        }}
                         aria-label="Faixa anterior"
-                        className="flex h-7 w-7 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.94] disabled:opacity-40"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
                         style={{ color: "var(--ink-secondary)" }}
                     >
-                        <SkipBack size={14} strokeWidth={1.7} />
+                        <span ref={prevIconRef} className="inline-flex items-center justify-center">
+                            <SkipBack size={14} strokeWidth={1.7} />
+                        </span>
                     </button>
 
                     <button
@@ -156,7 +194,7 @@ export function MediaModule() {
                         disabled={!hasSession}
                         onClick={playPause}
                         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.94] disabled:opacity-60"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",
@@ -174,12 +212,17 @@ export function MediaModule() {
                     <button
                         type="button"
                         disabled={!hasSession || !canNext}
-                        onClick={next}
+                        onClick={() => {
+                            kickSkip(nextIconRef.current, 1);
+                            next();
+                        }}
                         aria-label="Próxima faixa"
-                        className="flex h-7 w-7 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.94] disabled:opacity-40"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
                         style={{ color: "var(--ink-secondary)" }}
                     >
-                        <SkipForward size={14} strokeWidth={1.7} />
+                        <span ref={nextIconRef} className="inline-flex items-center justify-center">
+                            <SkipForward size={14} strokeWidth={1.7} />
+                        </span>
                     </button>
                 </div>
             </div>

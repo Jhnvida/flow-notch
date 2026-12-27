@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
-import { FLOW_EASE } from "../../../styles/motion";
+import { EASE_MORPH, EASE_SETTLE, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 
 function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
     const props = {
@@ -72,6 +72,19 @@ export function ShelfModule() {
     }, []);
 
     const prevCountRef = useRef(items.length);
+    const dropIconRef = useRef<HTMLSpanElement>(null);
+
+    useEffect(() => {
+        if (!dropIconRef.current) return;
+        const reduced = prefersReducedMotion();
+        gsap.to(dropIconRef.current, {
+            y: isDragOver && !reduced ? 2.5 : 0,
+            scale: isDragOver && !reduced ? 1.08 : 1,
+            duration: motionDuration(0.18),
+            ease: EASE_MORPH,
+            overwrite: "auto",
+        });
+    }, [isDragOver]);
 
     useEffect(() => {
         syncScrollIndicators();
@@ -79,10 +92,18 @@ export function ShelfModule() {
             const cards = scrollRef.current.querySelectorAll("[data-shelf-card]");
             const lastCard = cards[cards.length - 1];
             if (lastCard) {
+                const reduced = prefersReducedMotion();
                 gsap.fromTo(
                     lastCard,
-                    { autoAlpha: 0, scale: 0.94, x: 8 },
-                    { autoAlpha: 1, scale: 1, x: 0, duration: 0.2, ease: FLOW_EASE, overwrite: "auto" },
+                    { autoAlpha: 0, scale: reduced ? 1 : 0.92, y: reduced ? 0 : 4 },
+                    {
+                        autoAlpha: 1,
+                        scale: 1,
+                        y: 0,
+                        duration: motionDuration(0.19),
+                        ease: EASE_SETTLE,
+                        overwrite: "auto",
+                    },
                 );
             }
         }
@@ -160,13 +181,15 @@ export function ShelfModule() {
                             border: `1px solid ${isDragOver ? "var(--rim-top)" : "var(--rim-base)"}`,
                         }}
                     >
-                        <ArrowDownToLine
-                            size={15}
-                            strokeWidth={1.6}
-                            style={{
-                                color: isDragOver ? "var(--ink-primary)" : "var(--ink-tertiary)",
-                            }}
-                        />
+                        <span ref={dropIconRef} className="inline-flex items-center justify-center">
+                            <ArrowDownToLine
+                                size={15}
+                                strokeWidth={1.6}
+                                style={{
+                                    color: isDragOver ? "var(--ink-primary)" : "var(--ink-tertiary)",
+                                }}
+                            />
+                        </span>
                         <p
                             className="text-[12px] leading-none"
                             style={{
@@ -223,7 +246,7 @@ export function ShelfModule() {
                                             removeItem(item.id);
                                         }}
                                         aria-label={`Remover ${item.name}`}
-                                        className="absolute top-1.5 right-1.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color] duration-150 outline-none group-hover:opacity-100 hover:bg-(--surface-hover)"
+                                        className="absolute top-0.5 right-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,transform] duration-120 outline-none group-hover:opacity-100 hover:bg-(--surface-hover) active:scale-[0.9]"
                                         style={{ color: "var(--ink-secondary)" }}
                                     >
                                         <X size={11} strokeWidth={1.8} />

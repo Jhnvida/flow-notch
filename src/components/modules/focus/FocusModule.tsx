@@ -1,8 +1,9 @@
+import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Check, Coffee, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { formatTimeMs, getPresetDurationsMs, useFocusStore, type FocusPreset } from "../../../stores/useFocusStore";
-import { FLOW_EASE } from "../../../styles/motion";
+import { EASE_MORPH, EASE_SNAP, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 import { CircularProgress } from "./CircularProgress";
 
 const PRESETS: FocusPreset[] = [25, 50];
@@ -23,15 +24,64 @@ export function FocusModule() {
     const skipToNextFocus = useFocusStore((s) => s.skipToNextFocus);
     const toggleSound = useFocusStore((s) => s.toggleSound);
     const actionIconRef = useRef<HTMLSpanElement>(null);
+    const ringWrapRef = useRef<HTMLDivElement>(null);
+    const presetGroupRef = useRef<HTMLDivElement>(null);
+    const presetIndicatorRef = useRef<HTMLSpanElement>(null);
+    const presetBtnRefs = useRef<Record<FocusPreset, HTMLButtonElement | null>>({ 25: null, 50: null });
+    const presetInitRef = useRef(false);
+    const prevStatusRef = useRef(status);
 
     useEffect(() => {
         if (!actionIconRef.current) return;
+        const reduced = prefersReducedMotion();
         gsap.fromTo(
             actionIconRef.current,
-            { scale: 0.82, autoAlpha: 0.65 },
-            { scale: 1, autoAlpha: 1, duration: 0.18, ease: FLOW_EASE, overwrite: "auto" },
+            { scale: reduced ? 1 : 0.82, autoAlpha: 0.65 },
+            { scale: 1, autoAlpha: 1, duration: motionDuration(0.15), ease: EASE_SNAP, overwrite: "auto" },
         );
+
+        const prev = prevStatusRef.current;
+        prevStatusRef.current = status;
+        if (
+            ringWrapRef.current &&
+            !reduced &&
+            ((status === "running" && prev !== "running") || (status === "completed" && prev !== "completed"))
+        ) {
+            const peak = status === "completed" ? 1.09 : 1.055;
+            gsap.timeline({ defaults: { overwrite: "auto" } })
+                .to(ringWrapRef.current, { scale: peak, duration: 0.09, ease: EASE_SNAP })
+                .to(ringWrapRef.current, { scale: 1, duration: 0.17, ease: EASE_MORPH });
+        }
     }, [status]);
+
+    useGSAP(
+        () => {
+            const ind = presetIndicatorRef.current;
+            const btn = presetBtnRefs.current[preset];
+            if (!ind || !btn) return;
+            if (!presetInitRef.current) {
+                gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, autoAlpha: 1 });
+                presetInitRef.current = true;
+                return;
+            }
+            const dur = motionDuration(ISLAND_MOTION.tabIndicator.duration);
+            gsap.to(ind, {
+                x: btn.offsetLeft,
+                width: btn.offsetWidth,
+                duration: dur,
+                ease: ISLAND_MOTION.tabIndicator.ease,
+                overwrite: "auto",
+            });
+        },
+        { scope: presetGroupRef, dependencies: [preset] },
+    );
+
+    useGSAP(
+        () => () => {
+            presetInitRef.current = false;
+        },
+        { scope: presetGroupRef },
+    );
 
     const breakMinutes = getPresetDurationsMs(preset).breakMs / 60000;
     const remainingProgress = durationMs > 0 ? Math.min(1, Math.max(0, remainingMs / durationMs)) : 0;
@@ -59,18 +109,20 @@ export function FocusModule() {
         <div className="flex h-full w-full flex-col justify-between">
             <div data-layer="body" className="flex h-14 w-full items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3.5">
-                    <CircularProgress
-                        progress={status === "completed" ? 1 : remainingProgress}
-                        size={40}
-                        strokeWidth={2.5}
-                        muted={status === "idle" || status === "paused"}
-                    >
-                        {status === "completed" ? (
-                            <Check size={14} strokeWidth={2} style={{ color: "var(--ink-primary)" }} />
-                        ) : phase === "break" ? (
-                            <Coffee size={13} strokeWidth={1.7} style={{ color: "var(--ink-secondary)" }} />
-                        ) : null}
-                    </CircularProgress>
+                    <div ref={ringWrapRef} className="shrink-0" style={{ willChange: "transform" }}>
+                        <CircularProgress
+                            progress={status === "completed" ? 1 : remainingProgress}
+                            size={40}
+                            strokeWidth={2.5}
+                            muted={status === "idle" || status === "paused"}
+                        >
+                            {status === "completed" ? (
+                                <Check size={14} strokeWidth={2} style={{ color: "var(--ink-primary)" }} />
+                            ) : phase === "break" ? (
+                                <Coffee size={13} strokeWidth={1.7} style={{ color: "var(--ink-secondary)" }} />
+                            ) : null}
+                        </CircularProgress>
+                    </div>
 
                     <div className="min-w-0">
                         <p
@@ -86,25 +138,38 @@ export function FocusModule() {
                 </div>
 
                 <div
+                    ref={presetGroupRef}
                     role="group"
                     aria-label="Duração do ciclo"
-                    className="inline-flex h-7.5 shrink-0 items-center rounded-full p-0.75"
+                    className="relative inline-flex h-7.5 shrink-0 items-center rounded-full p-0.5"
                     style={{
                         background: "var(--surface-subtle)",
                         border: "1px solid var(--rim-base)",
                     }}
                 >
+                    <span
+                        ref={presetIndicatorRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full"
+                        style={{
+                            background: "var(--surface-elevated)",
+                            boxShadow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)",
+                            willChange: "transform, width",
+                        }}
+                    />
                     {PRESETS.map((value) => {
                         const isActive = preset === value;
                         return (
                             <button
                                 key={value}
+                                ref={(el) => {
+                                    presetBtnRefs.current[value] = el;
+                                }}
                                 type="button"
                                 aria-pressed={isActive}
                                 onClick={() => setPreset(value)}
-                                className="flex h-5.5 cursor-pointer items-center rounded-full px-2.5 text-[11px] leading-none font-medium transition-[background-color,color,transform] duration-150 outline-none active:scale-[0.96]"
+                                className="relative z-10 flex h-6.5 cursor-pointer items-center rounded-full px-2.5 text-[11px] leading-none font-medium transition-[color,transform] duration-120 outline-none active:scale-[0.95]"
                                 style={{
-                                    background: isActive ? "var(--surface-elevated)" : "transparent",
                                     color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)",
                                 }}
                             >
@@ -122,7 +187,7 @@ export function FocusModule() {
                         onClick={toggleSound}
                         aria-label={soundEnabled ? "Silenciar alerta" : "Ativar alerta sonoro"}
                         title={soundEnabled ? "Som ativado" : "Som silenciado"}
-                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,color] duration-150 outline-none hover:bg-(--surface-hover)"
+                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] duration-120 outline-none hover:bg-(--surface-hover) active:scale-[0.93]"
                         style={{
                             color: soundEnabled ? "var(--ink-secondary)" : "var(--ink-tertiary)",
                         }}

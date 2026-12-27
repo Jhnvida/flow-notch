@@ -1,4 +1,4 @@
-# FlowNotch — Design System & Especificação Visual (`v2.3`)
+# FlowNotch — Design System & Especificação Visual (`v2.4`)
 
 > **Fonte central de verdade** para o design implementado do **FlowNotch** (Windows 10/11).
 > Este documento reflete exatamente os tokens, medidas, componentes e animações ativos no código-fonte. **Toda evolução visual futura deve atualizar este arquivo simultaneamente.**
@@ -159,33 +159,31 @@ Fonte: `src/styles/tokens.css` (ativado via `data-theme="smoked"` ou `data-theme
 
 ---
 
-## 7. Diretrizes de Animação e Transições (GSAP)
+## 7. Diretrizes de Animação e Transições (GSAP — Motion System v2.4)
 
 Fonte: `src/styles/motion.ts` (`gsap` + `@gsap/react` + `CustomEase`). **Não utilizar Motion/Framer Motion.**
 
-### Identidade Física Única
+### 4 Personalidades Físicas (`CustomEase`)
 
-- **Curva padrão (`FLOW_EASE`):** `CustomEase.create("flowEase", "M0,0 C0.16,1 0.3,1 1,1")` e saída `FLOW_EXIT_EASE` (`M0,0 C0.4,0 0.85,0.45 1,1`) — resposta instantânea com desaceleração sedosa, **sem bounce artificial** e **sem `filter: blur()` animado** em subárvores DOM (100% GPU `opacity + transform`).
-- Expansão (`0.34s`), recolhimento (`0.26s`), indicador de abas (`0.24s`), abertura/fechamento das Configurações (`0.22s`/`0.14s`) e animações direcionais respeitando a âncora magnética ativa.
+- **`EASE_SNAP`** (`M0,0 C0.2,0.9 0.25,1 1,1`): micro-interações de alta frequência (cliques, press, hover, Play/Pause, Skip) — resposta imediata no frame 0.
+- **`EASE_MORPH`** (`M0,0 C0.18,1.02 0.26,1 1,1`): morph da cápsula e indicadores deslizantes — overshoot microscópico (~1–2%) para massa orgânica sem bounce caricato.
+- **`EASE_SETTLE`** (`M0,0 C0.12,0.96 0.22,1 1,1`): _follow-through_ das camadas internas (`header`, `body`, `footer`) assentando logo após a cápsula.
+- **`EASE_EXIT`** (`M0,0 C0.4,0 0.9,0.5 1,1`): saídas rápidas e limpas (~25–30% mais curtas que entradas).
 
-### Coreografia em 3 Camadas (Expandir / Recolher)
+### Hierarquia de 4 Níveis (Todas `< 300ms`)
 
-- **Zero reflow durante o morfismo:** O wrapper expandido tem tamanho fixo (`400 × 176 px`) centralizado via CSS (`left-1/2 -ml-[200px]`), imune a `transform` do GSAP e sem recálculo de layout durante a animação da cápsula externa.
-- **Raios reais:** Animar `borderRadius` entre `12` ↔ `18` ↔ `28` (nunca `9999`), garantindo interpolação suave em 100% do tempo.
-- **Timeline de Expansão:**
-    - `0.00s` — Cápsula externa (`width`, `height`, `borderRadius`): `0.38s` · `FLOW_EASE`
-    - `0.03s` — Camada 1 (`[data-layer="header"]`): `autoAlpha 0→1`, `y: -3→0`, `blur(2px→0px)` · `0.22s`
-    - `0.07s` — Camada 2 (`[data-layer="body"]`): `autoAlpha 0→1`, `y: 7→0`, `scale: 0.975→1`, `blur(4px→0px)` · `0.28s`
-    - `0.11s` — Camada 3 (`[data-layer="footer"]`): `autoAlpha 0→1`, `y: 5→0`, `blur(2px→0px)` · `0.26s`
-- **Timeline de Recolhimento:**
-    - `0.00s` — Todas as camadas dissolvem (`autoAlpha→0`, `y: -3`, `blur(3px)`) · `0.11s` · `power2.in`
-    - `0.03s` — Cápsula externa recolhe com `FLOW_EASE` · `0.34s`
-- **Troca de Abas:** Indicador deslizante (`0.32s`, `FLOW_EASE`) + entrada direcional de `body` e `footer` (`x: ±10px→0`, `blur(2px→0px)`, `stagger: 0.035s`, `0.26s`, `FLOW_EASE`).
-- **Interações de Ponteiro:**
-    - _Hover intencional_ (`200ms`) na pílula `idle` com micro-respiro `scale: 1.04` (`0.22s`, `FLOW_EASE`).
-    - _Collapse grace_ (`320ms`) ao sair da ilha expandida (e `Escape` para recolher imediatamente).
-    - Reflexo especular óptico via `gsap.quickTo` (`0.16s`, `power2.out`) em `x`/`y`.
-- **Higiene de Timelines:** Sempre usar `useGSAP` com `scope`, cancelar timelines em voo (`morphTlRef.current?.kill()`), usar `overwrite: "auto"` e garantir reinicialização limpa em `React.StrictMode`.
+1. **Nível 1 — Micro-tátil (`90–150 ms`):** `hoverBreath` (`scale: 1.035`, `140ms`), `Play/Pause` micro-pop, impulso direcional `x: ±2.5px` em `SkipBack`/`SkipForward`, knob tátil no scrubber e `active:scale-[0.92–0.95]`.
+2. **Nível 2 — Troca de contexto (`170–210 ms`):** `SegmentedTabs` e presets `25m/50m` com indicador deslizante (`190ms`) + _squash & stretch_ sutil (`scaleX: 1.07, scaleY: 0.94 → 1`); conteúdo entra em arco curto (`x: ±8px, y: 2px → 0`, `180ms`, `tabTlRef.current?.kill()`).
+3. **Nível 3 — Morph de superfície (`210–270 ms`):**
+    - **Expansão (`270 ms`):** morph de `width`/`height`/`borderRadius` + _squash & stretch_ orgânico no eixo de crescimento (`getMorphSquash`) + **follow-through** interrompível (`header` `0.04s / 180ms`, `body` `0.08s / 220ms`, `footer` `0.105s / 210ms`) sem resetar `autoAlpha` em reversões no meio do voo.
+    - **Recolhimento (`210 ms`):** saída rápida das camadas (`85ms`, `EASE_EXIT`) + recolhimento com micro-compressão.
+4. **Nível 4 — Feedback de evento (`220–260 ms`):** pulso no anel `CircularProgress` ao iniciar/concluir Pomodoro (`scale: 1.055–1.09 → 1`), reação do ícone do dropzone no `isDragOver` + pulso tátil no shell ao soltar arquivo, e _landing squash_ (`0.985 → 1`) ao pousar o snap magnético.
+
+### Ergonomia, Performance 60fps e Acessibilidade
+
+- **Doherty Threshold:** `HOVER_INTENT_MS = 130 ms` com resposta imediata no frame 0; `COLLAPSE_GRACE_MS = 320 ms` tolerando saídas rápidas (_Postel's law_).
+- **Lei de Fitts:** alvos clicáveis generosos (`32×32 px` em Skip/Volume, `26 px` de altura nas abas/presets, `24×24 px` no botão `×` dos cards do Shelf e `6 px` de margem lógica no _click-through_).
+- **WebView2 & Acessibilidade:** zero `filter: blur()` animado em subárvores DOM, `contain: layout style` no container morfável (`.liquid-glass-morph`), higiene estrita (`useGSAP`, `kill()`, `overwrite: "auto"`) e suporte nativo a `prefers-reduced-motion` (`motionDuration()`).
 
 ---
 

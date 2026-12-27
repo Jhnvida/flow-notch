@@ -181,7 +181,7 @@ pub fn start_click_through_watcher(
 
                 let pill_w = (eff_w * scale).round() as i32;
                 let pill_h = (eff_h * scale).round() as i32;
-                let pad = (4.0 * scale).round() as i32;
+                let pad = (6.0 * scale).round() as i32;
 
                 let (pl, pt, pr, pb) = snap::compute_pill_rect_in_window(
                     snap::WorkRect {
