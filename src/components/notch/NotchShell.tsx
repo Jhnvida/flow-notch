@@ -14,7 +14,7 @@ import {
 import type { AnchorPosition } from "../../types";
 
 const EAR_SIZE = 12;
-const HOVER_INTENT_MS = 130;
+const HOVER_INTENT_MS = 165;
 const COLLAPSE_GRACE_MS = 300;
 
 export interface LogicalRect {
@@ -50,8 +50,6 @@ function buildNotchMetrics(
     h: number,
     r: number,
     dragging: boolean,
-    earStart = true,
-    earEnd = true,
 ): NotchBoxMetrics {
     if (dragging) {
         return {
@@ -65,88 +63,51 @@ function buildNotchMetrics(
 
     const e = EAR_SIZE;
     const cr = Math.min(r, w / 2 - 1, h / 2 - 1);
-    const joinR = Math.min(6, cr);
 
     switch (anchor) {
         case "top-center": {
-            const eL = earStart ? e : 0;
-            const eR = earEnd ? e : 0;
-            const rL = earStart ? cr : joinR;
-            const rR = earEnd ? cr : joinR;
-            const boxW = w + eL + eR;
-            const startSeg = eL > 0 ? `M 0 0 A ${eL} ${eL} 0 0 1 ${eL} ${eL}` : `M 0 0`;
-            const endSeg = eR > 0 ? `L ${eL + w} ${eR} A ${eR} ${eR} 0 0 1 ${boxW} 0 Z` : `L ${boxW} 0 Z`;
-            const pathD = `${startSeg} L ${eL} ${h - rL} A ${rL} ${rL} 0 0 0 ${eL + rL} ${h} L ${eL + w - rR} ${h} A ${rR} ${rR} 0 0 0 ${eL + w} ${h - rR} ${endSeg}`;
-            return { boxW, boxH: h, padLeft: eL, padTop: 0, pathD };
+            const boxW = w + e * 2;
+            const pathD = `M 0 0 A ${e} ${e} 0 0 1 ${e} ${e} L ${e} ${h - cr} A ${cr} ${cr} 0 0 0 ${e + cr} ${h} L ${e + w - cr} ${h} A ${cr} ${cr} 0 0 0 ${e + w} ${h - cr} L ${e + w} ${e} A ${e} ${e} 0 0 1 ${boxW} 0 Z`;
+            return { boxW, boxH: h, padLeft: e, padTop: 0, pathD };
         }
         case "bottom-center": {
-            const eL = earStart ? e : 0;
-            const eR = earEnd ? e : 0;
-            const rL = earStart ? cr : joinR;
-            const rR = earEnd ? cr : joinR;
-            const boxW = w + eL + eR;
-            const startSeg = eL > 0 ? `M 0 ${h} A ${eL} ${eL} 0 0 0 ${eL} ${h - eL}` : `M 0 ${h}`;
-            const endSeg = eR > 0 ? `L ${eL + w} ${h - eR} A ${eR} ${eR} 0 0 0 ${boxW} ${h} Z` : `L ${boxW} ${h} Z`;
-            const pathD = `${startSeg} L ${eL} ${rL} A ${rL} ${rL} 0 0 1 ${eL + rL} 0 L ${eL + w - rR} 0 A ${rR} ${rR} 0 0 1 ${eL + w} ${rR} ${endSeg}`;
-            return { boxW, boxH: h, padLeft: eL, padTop: 0, pathD };
+            const boxW = w + e * 2;
+            const pathD = `M 0 ${h} A ${e} ${e} 0 0 0 ${e} ${h - e} L ${e} ${cr} A ${cr} ${cr} 0 0 1 ${e + cr} 0 L ${e + w - cr} 0 A ${cr} ${cr} 0 0 1 ${e + w} ${cr} L ${e + w} ${h - e} A ${e} ${e} 0 0 0 ${boxW} ${h} Z`;
+            return { boxW, boxH: h, padLeft: e, padTop: 0, pathD };
         }
         case "center-left": {
-            const eT = earStart ? e : 0;
-            const eB = earEnd ? e : 0;
-            const rT = earStart ? cr : joinR;
-            const rB = earEnd ? cr : joinR;
-            const boxH = h + eT + eB;
-            const startSeg = eT > 0 ? `M 0 0 A ${eT} ${eT} 0 0 0 ${eT} ${eT}` : `M 0 0`;
-            const endSeg = eB > 0 ? `L ${eB} ${eT + h} A ${eB} ${eB} 0 0 0 0 ${boxH} Z` : `L 0 ${boxH} Z`;
-            const pathD = `${startSeg} L ${w - rT} ${eT} A ${rT} ${rT} 0 0 1 ${w} ${eT + rT} L ${w} ${eT + h - rB} A ${rB} ${rB} 0 0 1 ${w - rB} ${eT + h} ${endSeg}`;
-            return { boxW: w, boxH, padLeft: 0, padTop: eT, pathD };
+            const boxH = h + e * 2;
+            const pathD = `M 0 0 A ${e} ${e} 0 0 0 ${e} ${e} L ${w - cr} ${e} A ${cr} ${cr} 0 0 1 ${w} ${e + cr} L ${w} ${e + h - cr} A ${cr} ${cr} 0 0 1 ${w - cr} ${e + h} L ${e} ${e + h} A ${e} ${e} 0 0 0 0 ${boxH} Z`;
+            return { boxW: w, boxH, padLeft: 0, padTop: e, pathD };
         }
         case "center-right": {
-            const eT = earStart ? e : 0;
-            const eB = earEnd ? e : 0;
-            const rT = earStart ? cr : joinR;
-            const rB = earEnd ? cr : joinR;
-            const boxH = h + eT + eB;
-            const startSeg = eT > 0 ? `M ${w} 0 A ${eT} ${eT} 0 0 1 ${w - eT} ${eT}` : `M ${w} 0`;
-            const endSeg = eB > 0 ? `L ${w - eB} ${eT + h} A ${eB} ${eB} 0 0 1 ${w} ${boxH} Z` : `L ${w} ${boxH} Z`;
-            const pathD = `${startSeg} L ${rT} ${eT} A ${rT} ${rT} 0 0 0 0 ${eT + rT} L 0 ${eT + h - rB} A ${rB} ${rB} 0 0 0 ${rB} ${eT + h} ${endSeg}`;
-            return { boxW: w, boxH, padLeft: 0, padTop: eT, pathD };
+            const boxH = h + e * 2;
+            const pathD = `M ${w} 0 A ${e} ${e} 0 0 1 ${w - e} ${e} L ${cr} ${e} A ${cr} ${cr} 0 0 0 0 ${e + cr} L 0 ${e + h - cr} A ${cr} ${cr} 0 0 0 ${cr} ${e + h} L ${w - e} ${e + h} A ${e} ${e} 0 0 1 ${w} ${boxH} Z`;
+            return { boxW: w, boxH, padLeft: 0, padTop: e, pathD };
         }
         case "top-left": {
-            const eR = earEnd ? e : 0;
-            const rR = earEnd ? cr : joinR;
-            const boxW = w + eR;
+            const boxW = w + e;
             const boxH = h + e;
-            const rightTop = eR > 0 ? `L ${boxW} 0 A ${eR} ${eR} 0 0 0 ${w} ${eR}` : `L ${w} 0`;
-            const pathD = `M 0 0 ${rightTop} L ${w} ${h - rR} A ${rR} ${rR} 0 0 1 ${w - rR} ${h} L ${e} ${h} A ${e} ${e} 0 0 0 0 ${boxH} Z`;
+            const pathD = `M 0 0 L ${boxW} 0 A ${e} ${e} 0 0 0 ${w} ${e} L ${w} ${h - cr} A ${cr} ${cr} 0 0 1 ${w - cr} ${h} L ${e} ${h} A ${e} ${e} 0 0 0 0 ${boxH} Z`;
             return { boxW, boxH, padLeft: 0, padTop: 0, pathD };
         }
         case "top-right": {
-            const eL = earStart ? e : 0;
-            const rL = earStart ? cr : joinR;
-            const boxW = w + eL;
+            const boxW = w + e;
             const boxH = h + e;
-            const leftTop = eL > 0 ? `L ${eL} ${eL} A ${eL} ${eL} 0 0 0 0 0 Z` : `L 0 0 Z`;
-            const pathD = `M 0 0 L ${boxW} 0 L ${boxW} ${boxH} A ${e} ${e} 0 0 0 ${boxW - e} ${h} L ${eL + rL} ${h} A ${rL} ${rL} 0 0 1 ${eL} ${h - rL} ${leftTop}`;
-            return { boxW, boxH, padLeft: eL, padTop: 0, pathD };
+            const pathD = `M 0 0 L ${boxW} 0 L ${boxW} ${boxH} A ${e} ${e} 0 0 0 ${boxW - e} ${h} L ${e + cr} ${h} A ${cr} ${cr} 0 0 1 ${e} ${h - cr} L ${e} ${e} A ${e} ${e} 0 0 0 0 0 Z`;
+            return { boxW, boxH, padLeft: e, padTop: 0, pathD };
         }
         case "bottom-left": {
-            const eR = earEnd ? e : 0;
-            const rR = earEnd ? cr : joinR;
-            const boxW = w + eR;
+            const boxW = w + e;
             const boxH = h + e;
-            const rightBot = eR > 0 ? `L ${w} ${h} A ${eR} ${eR} 0 0 0 ${boxW} ${boxH}` : `L ${w} ${boxH}`;
-            const pathD = `M 0 0 A ${e} ${e} 0 0 0 ${e} ${e} L ${w - rR} ${e} A ${rR} ${rR} 0 0 1 ${w} ${e + rR} ${rightBot} L 0 ${boxH} Z`;
+            const pathD = `M 0 0 A ${e} ${e} 0 0 0 ${e} ${e} L ${w - cr} ${e} A ${cr} ${cr} 0 0 1 ${w} ${e + cr} L ${w} ${h} A ${e} ${e} 0 0 0 ${boxW} ${boxH} L 0 ${boxH} Z`;
             return { boxW, boxH, padLeft: 0, padTop: e, pathD };
         }
         case "bottom-right": {
-            const eL = earStart ? e : 0;
-            const rL = earStart ? cr : joinR;
-            const boxW = w + eL;
+            const boxW = w + e;
             const boxH = h + e;
-            const leftBot = eL > 0 ? `L ${eL} ${h} A ${eL} ${eL} 0 0 1 0 ${boxH}` : `L 0 ${boxH}`;
-            const pathD = `M ${boxW} 0 A ${e} ${e} 0 0 1 ${boxW - e} ${e} L ${eL + rL} ${e} A ${rL} ${rL} 0 0 0 ${eL} ${e + rL} ${leftBot} L ${boxW} ${boxH} Z`;
-            return { boxW, boxH, padLeft: eL, padTop: e, pathD };
+            const pathD = `M ${boxW} 0 A ${e} ${e} 0 0 1 ${boxW - e} ${e} L ${e + cr} ${e} A ${cr} ${cr} 0 0 0 ${e} ${e + cr} L ${e} ${h} A ${e} ${e} 0 0 1 0 ${boxH} L ${boxW} ${boxH} Z`;
+            return { boxW, boxH, padLeft: e, padTop: e, pathD };
         }
     }
 }
@@ -217,25 +178,9 @@ function getTransformOrigin(anchor: AnchorPosition): string {
     }
 }
 
-export function getNotchBoxDimensions(
-    anchor: AnchorPosition,
-    w: number,
-    h: number,
-    dragging = false,
-    earStart = true,
-    earEnd = true,
-): { boxW: number; boxH: number; padLeft: number; padTop: number } {
-    const m = buildNotchMetrics(anchor, w, h, 14, dragging, earStart, earEnd);
-    return { boxW: m.boxW, boxH: m.boxH, padLeft: m.padLeft, padTop: m.padTop };
-}
-
 interface NotchShellProps {
     id: string;
     anchor: AnchorPosition;
-    visualAnchor?: AnchorPosition;
-    earStart?: boolean;
-    earEnd?: boolean;
-    positionOverride?: { x: number; y: number };
     expanded: boolean;
     width: number;
     height: number;
@@ -256,10 +201,6 @@ interface NotchShellProps {
 export function NotchShell({
     id,
     anchor,
-    visualAnchor,
-    earStart = true,
-    earEnd = true,
-    positionOverride,
     expanded,
     width,
     height,
@@ -286,7 +227,7 @@ export function NotchShell({
     const hoverTimerRef = useRef<number | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
     const morphTlRef = useRef<gsap.core.Timeline | null>(null);
-    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 18 : 14, x: 0, y: 0 });
+    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 22 : 14, x: 0, y: 0 });
     const hasMountedRef = useRef(false);
     const prevExpandedRef = useRef(expanded);
     const prevPulseKeyRef = useRef(pulseKey);
@@ -320,12 +261,9 @@ export function NotchShell({
         };
     }, []);
 
-    const shapeAnchor = visualAnchor ?? anchor;
-    const targetRadius = expanded ? 18 : 14;
-    const targetMetrics = buildNotchMetrics(shapeAnchor, width, height, targetRadius, isDragging, earStart, earEnd);
-    const pos =
-        positionOverride ??
-        computeBoxPosition(shapeAnchor, targetMetrics.boxW, targetMetrics.boxH, viewport.w, viewport.h);
+    const targetRadius = expanded ? 22 : 14;
+    const targetMetrics = buildNotchMetrics(anchor, width, height, targetRadius, isDragging);
+    const pos = computeBoxPosition(anchor, targetMetrics.boxW, targetMetrics.boxH, viewport.w, viewport.h);
 
     useEffect(() => {
         onRectChange({
@@ -356,13 +294,11 @@ export function NotchShell({
         y: number,
         currentAnchor: AnchorPosition,
         dragging: boolean,
-        eStart: boolean,
-        eEnd: boolean,
     ) => {
         const wrapper = wrapperRef.current;
         const body = bodyRef.current;
         if (!wrapper || !body) return;
-        const m = buildNotchMetrics(currentAnchor, w, h, r, dragging, eStart, eEnd);
+        const m = buildNotchMetrics(currentAnchor, w, h, r, dragging);
         wrapper.style.width = `${m.boxW}px`;
         wrapper.style.height = `${m.boxH}px`;
         wrapper.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
@@ -371,7 +307,7 @@ export function NotchShell({
 
         if (dragging) {
             body.style.clipPath = "none";
-            body.style.borderRadius = "16px";
+            body.style.borderRadius = "20px";
             if (rimSvgRef.current) rimSvgRef.current.style.opacity = "0";
         } else {
             body.style.clipPath = `path("${m.pathD}")`;
@@ -413,21 +349,11 @@ export function NotchShell({
             const bodyLayer = expandedEl.querySelector('[data-layer="body"]');
             const footerLayer = expandedEl.querySelector('[data-layer="footer"]');
             const allLayers = [headerLayer, bodyLayer, footerLayer].filter(Boolean);
-            const anchorVec = getAnchorOffset(shapeAnchor);
+            const anchorVec = getAnchorOffset(anchor);
 
             if (!hasMountedRef.current) {
                 animDimsRef.current = { w: width, h: height, r: targetRadius, x: pos.x, y: pos.y };
-                applyGeometryToDom(
-                    width,
-                    height,
-                    targetRadius,
-                    pos.x,
-                    pos.y,
-                    shapeAnchor,
-                    isDragging,
-                    earStart,
-                    earEnd,
-                );
+                applyGeometryToDom(width, height, targetRadius, pos.x, pos.y, anchor, isDragging);
                 gsap.set(collapsedEl, { autoAlpha: expanded ? 0 : 1, scale: 1 });
                 gsap.set(expandedEl, { autoAlpha: expanded ? 1 : 0, scale: 1 });
                 if (allLayers.length > 0) {
@@ -452,10 +378,8 @@ export function NotchShell({
                     targetRadius,
                     pos.x + dragOffset.x,
                     pos.y + dragOffset.y,
-                    shapeAnchor,
+                    anchor,
                     true,
-                    earStart,
-                    earEnd,
                 );
                 return;
             }
@@ -475,10 +399,8 @@ export function NotchShell({
                     animDimsRef.current.r,
                     animDimsRef.current.x,
                     animDimsRef.current.y,
-                    shapeAnchor,
+                    anchor,
                     false,
-                    earStart,
-                    earEnd,
                 );
             };
 
@@ -509,7 +431,7 @@ export function NotchShell({
                 );
 
                 if (!reduced) {
-                    const squash = getMorphSquash(shapeAnchor, true);
+                    const squash = getMorphSquash(anchor, true);
                     tl.to(
                         body,
                         {
@@ -641,7 +563,7 @@ export function NotchShell({
                 );
 
                 if (!reduced) {
-                    const squash = getMorphSquash(shapeAnchor, false);
+                    const squash = getMorphSquash(anchor, false);
                     tl.to(
                         body,
                         {
@@ -704,18 +626,7 @@ export function NotchShell({
         },
         {
             scope: wrapperRef,
-            dependencies: [
-                expanded,
-                width,
-                height,
-                targetRadius,
-                pos.x,
-                pos.y,
-                shapeAnchor,
-                isDragging,
-                earStart,
-                earEnd,
-            ],
+            dependencies: [expanded, width, height, targetRadius, pos.x, pos.y, anchor, isDragging],
         },
     );
 
@@ -723,15 +634,6 @@ export function NotchShell({
         if (isDragging) return;
         clearTimers();
         if (!expanded) {
-            if (bodyRef.current && !prefersReducedMotion()) {
-                gsap.to(bodyRef.current, {
-                    scaleX: ISLAND_MOTION.hoverBreath.scale,
-                    scaleY: ISLAND_MOTION.hoverBreath.scale,
-                    duration: ISLAND_MOTION.hoverBreath.duration,
-                    ease: ISLAND_MOTION.hoverBreath.ease,
-                    overwrite: "auto",
-                });
-            }
             hoverTimerRef.current = window.setTimeout(() => {
                 onExpand();
             }, HOVER_INTENT_MS);
@@ -741,15 +643,6 @@ export function NotchShell({
     const handleMouseLeave = () => {
         if (isDragging) return;
         clearTimers();
-        if (!expanded && bodyRef.current) {
-            gsap.to(bodyRef.current, {
-                scaleX: 1,
-                scaleY: 1,
-                duration: motionDuration(0.15),
-                ease: ISLAND_MOTION.hoverBreath.ease,
-                overwrite: "auto",
-            });
-        }
         if (expanded && !preventAutoCollapse) {
             collapseTimerRef.current = window.setTimeout(() => {
                 onCollapse();
@@ -885,7 +778,7 @@ export function NotchShell({
                 style={{
                     width: targetMetrics.boxW,
                     height: targetMetrics.boxH,
-                    transformOrigin: getTransformOrigin(shapeAnchor),
+                    transformOrigin: getTransformOrigin(anchor),
                     cursor: isDragging ? "grabbing" : expanded ? "default" : "pointer",
                 }}
             >
@@ -915,7 +808,7 @@ export function NotchShell({
                         <div
                             ref={expandedLayerRef}
                             aria-hidden={!expanded}
-                            className="absolute inset-0 z-10 p-4"
+                            className="absolute inset-0 z-10 p-3"
                             style={{
                                 pointerEvents: expanded ? "auto" : "none",
                             }}

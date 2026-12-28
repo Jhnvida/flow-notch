@@ -24,6 +24,8 @@ export function getUnifiedNotchDimensions(
     showMediaCompact: boolean,
     showFocusCompact: boolean,
     transientWide = false,
+    activeModule: PillId = "media",
+    viewportH = 900,
 ): { width: number; height: number } {
     const vertical = isVerticalAnchor(anchor);
 
@@ -38,7 +40,11 @@ export function getUnifiedNotchDimensions(
     }
 
     if (isSettingsOpen) {
-        return { width: 392, height: 384 };
+        return { width: 392, height: Math.min(384, Math.max(280, viewportH - 48)) };
+    }
+
+    if (activeModule === "media") {
+        return { width: 392, height: 176 };
     }
 
     return { width: 392, height: 168 };

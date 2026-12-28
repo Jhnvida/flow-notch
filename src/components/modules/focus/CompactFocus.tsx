@@ -11,7 +11,12 @@ export function CompactFocus({ vertical = false }: { vertical?: boolean }) {
     if (vertical) {
         return (
             <div className="flex h-full w-full flex-col items-center justify-between py-3.5">
-                <CircularProgress progress={remainingProgress} size={18} strokeWidth={2} muted={status === "paused"} />
+                <CircularProgress
+                    progress={remainingProgress}
+                    size={18}
+                    strokeWidth={2}
+                    muted={status === "paused"}
+                />
 
                 <span
                     className="tabular-nums text-[13px] leading-[1.2] font-medium tracking-[-0.02em]"
@@ -29,7 +34,12 @@ export function CompactFocus({ vertical = false }: { vertical?: boolean }) {
 
     return (
         <div className="flex h-full w-full items-center justify-between px-3.5">
-            <CircularProgress progress={remainingProgress} size={18} strokeWidth={2} muted={status === "paused"} />
+            <CircularProgress
+                    progress={remainingProgress}
+                    size={18}
+                    strokeWidth={2}
+                    muted={status === "paused"}
+                />
 
             <span
                 className="tabular-nums text-[13px] leading-[1.2] font-medium tracking-[-0.02em]"

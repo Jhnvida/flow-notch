@@ -92,7 +92,7 @@ function SegmentedControl<T extends string>({
             className="relative grid h-6.5 w-[172px] shrink-0 items-center rounded-[7px] p-0.5"
             style={{
                 gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
-                background: "var(--settings-control)",
+                background: "var(--surface-control)",
             }}
         >
             <span
@@ -100,7 +100,7 @@ function SegmentedControl<T extends string>({
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[5px]"
                 style={{
-                    background: "var(--settings-control-active)",
+                    background: "var(--surface-control-active)",
                     willChange: "transform, width",
                 }}
             />
@@ -206,13 +206,13 @@ function OpacityBar({
             onPointerCancel={handlePointerUp}
             onKeyDown={handleKeyDown}
             className="relative flex h-6.5 w-[172px] shrink-0 cursor-ew-resize items-center justify-end overflow-hidden rounded-[7px] px-2.5 select-none"
-            style={{ background: "var(--settings-control)" }}
+            style={{ background: "var(--surface-control)" }}
         >
             <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-y-0 left-0 w-full rounded-[7px]"
                 style={{
-                    background: "var(--settings-control-active)",
+                    background: "var(--surface-control-active)",
                     transformOrigin: "left center",
                     transform: `scaleX(${Math.max(0.06, ratio).toFixed(4)})`,
                     transition: dragging ? "none" : "transform var(--dur-micro) var(--ease-snap)",
@@ -287,10 +287,27 @@ export function SettingsModule() {
 
     if (!settings) {
         return (
-            <div className="flex h-full w-full items-center justify-center">
-                <span className="text-[13px]" style={{ color: "var(--ink-tertiary)" }}>
-                    Carregando preferências…
-                </span>
+            <div className="flex h-full w-full flex-col gap-3" aria-busy="true" aria-label="Preferências">
+                <div className="flex flex-col gap-1.5">
+                    <div className="h-3 w-14 rounded-full" style={{ background: "var(--surface-control)" }} />
+                    <div
+                        className="h-[108px] w-full rounded-[10px]"
+                        style={{
+                            background: "var(--surface-card)",
+                            border: "1px solid var(--border-subtle)",
+                        }}
+                    />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <div className="h-3 w-14 rounded-full" style={{ background: "var(--surface-control)" }} />
+                    <div
+                        className="h-[144px] w-full rounded-[10px]"
+                        style={{
+                            background: "var(--surface-card)",
+                            border: "1px solid var(--border-subtle)",
+                        }}
+                    />
+                </div>
             </div>
         );
     }
@@ -307,8 +324,8 @@ export function SettingsModule() {
                 <div
                     className="flex flex-col rounded-[10px]"
                     style={{
-                        background: "var(--settings-card)",
-                        border: "1px solid var(--settings-border)",
+                        background: "var(--surface-card)",
+                        border: "1px solid var(--border-subtle)",
                     }}
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
@@ -325,7 +342,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--settings-border)" }}
+                        style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Opacidade
@@ -342,7 +359,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--settings-border)" }}
+                        style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Monitor
@@ -356,9 +373,9 @@ export function SettingsModule() {
                                     ? "Clique para alternar entre os monitores"
                                     : (currentMonitor?.label ?? "Monitor principal")
                             }
-                            className="flex h-6.5 w-[172px] shrink-0 items-center justify-center truncate rounded-[7px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
+                            className="flex h-6.5 w-[172px] shrink-0 items-center justify-center truncate rounded-[7px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
                             style={{
-                                background: "var(--settings-control)",
+                                background: "var(--surface-control)",
                                 color: "var(--ink-primary)",
                                 transitionDuration: "var(--dur-micro)",
                                 transitionTimingFunction: "var(--ease-snap)",
@@ -378,8 +395,8 @@ export function SettingsModule() {
                 <div
                     className="flex flex-col rounded-[10px]"
                     style={{
-                        background: "var(--settings-card)",
-                        border: "1px solid var(--settings-border)",
+                        background: "var(--surface-card)",
+                        border: "1px solid var(--border-subtle)",
                     }}
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
@@ -396,7 +413,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--settings-border)" }}
+                        style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Ocultar em capturas
@@ -411,7 +428,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--settings-border)" }}
+                        style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Iniciar com o Windows
@@ -426,7 +443,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex min-h-9 flex-col justify-center gap-1 border-t px-3 py-1.5"
-                        style={{ borderColor: "var(--settings-border)" }}
+                        style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>

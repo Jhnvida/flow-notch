@@ -10,16 +10,6 @@ export const EASE_MORPH = CustomEase.create("flowMorph", "M0,0 C0.16,1.035 0.24,
 export const EASE_SETTLE = CustomEase.create("flowSettle", "M0,0 C0.12,0.97 0.2,1 1,1");
 export const EASE_EXIT = CustomEase.create("flowExit", "M0,0 C0.4,0 0.88,0.52 1,1");
 
-export const CSS_EASE = {
-    snap: "var(--ease-snap)",
-    morph: "var(--ease-morph)",
-    settle: "var(--ease-settle)",
-    exit: "var(--ease-exit)",
-} as const;
-
-export const FLOW_EASE = EASE_SETTLE;
-export const FLOW_EXIT_EASE = EASE_EXIT;
-
 export function prefersReducedMotion(): boolean {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
         return false;
@@ -73,10 +63,7 @@ export function animateSlidingIndicator(
     autoAlpha = 1,
 ): gsap.core.Timeline {
     const dur = motionDuration(ISLAND_MOTION.tabIndicator.duration);
-    const reduced = prefersReducedMotion();
-    const tl = gsap.timeline({ defaults: { overwrite: "auto" } });
-
-    tl.to(
+    return gsap.timeline({ defaults: { overwrite: "auto" } }).to(
         indicator,
         {
             x: targetX,
@@ -87,58 +74,34 @@ export function animateSlidingIndicator(
         },
         0,
     );
-
-    if (!reduced) {
-        tl.to(
-            indicator,
-            {
-                scaleX: 1.06,
-                scaleY: 0.94,
-                duration: dur * 0.38,
-                ease: EASE_SNAP,
-            },
-            0,
-        ).to(
-            indicator,
-            {
-                scaleX: 1,
-                scaleY: 1,
-                duration: dur * 0.66,
-                ease: ISLAND_MOTION.tabIndicator.ease,
-            },
-            dur * 0.34,
-        );
-    }
-
-    return tl;
 }
 
 export const ISLAND_MOTION = {
     shellExpand: {
-        duration: 0.28,
+        duration: 0.26,
         ease: EASE_MORPH,
     },
     shellCollapse: {
-        duration: 0.22,
+        duration: 0.21,
         ease: EASE_MORPH,
     },
     shellResize: {
-        duration: 0.24,
+        duration: 0.22,
         ease: EASE_MORPH,
     },
     layerHeaderIn: {
-        duration: 0.17,
-        at: 0.035,
+        duration: 0.16,
+        at: 0.03,
         ease: EASE_SETTLE,
     },
     layerBodyIn: {
-        duration: 0.21,
-        at: 0.065,
+        duration: 0.2,
+        at: 0.06,
         ease: EASE_SETTLE,
     },
     layerFooterIn: {
-        duration: 0.2,
-        at: 0.09,
+        duration: 0.19,
+        at: 0.085,
         ease: EASE_SETTLE,
     },
     layersOut: {
@@ -146,39 +109,21 @@ export const ISLAND_MOTION = {
         ease: EASE_EXIT,
     },
     tabIndicator: {
-        duration: 0.19,
-        ease: EASE_MORPH,
-    },
-    tabContent: {
-        duration: 0.18,
-        stagger: 0.022,
+        duration: 0.17,
         ease: EASE_SETTLE,
     },
-    hoverBreath: {
-        scale: 1.028,
-        duration: 0.13,
-        ease: EASE_SNAP,
+    tabContent: {
+        duration: 0.16,
+        ease: EASE_SETTLE,
     },
     dragLift: {
-        scale: 1.022,
+        scale: 1.02,
         duration: 0.13,
         ease: EASE_SNAP,
     },
     landingSquash: {
         scale: 0.986,
         downDuration: 0.06,
-        upDuration: 0.16,
-    },
-    specularFollow: {
-        duration: 0.12,
-        ease: "power2.out",
-    },
-    microPop: {
-        duration: 0.14,
-        ease: EASE_SNAP,
-    },
-    eventPulse: {
-        duration: 0.22,
-        ease: EASE_MORPH,
+        upDuration: 0.15,
     },
 } as const;

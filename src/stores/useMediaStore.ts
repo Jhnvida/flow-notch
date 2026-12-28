@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { syncCompactSource } from "./syncCompactSource";
 
 export interface MediaPayload {
     hasSession: boolean;
@@ -59,7 +58,6 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
 
     applyState: (payload) => {
         set(payload);
-        syncCompactSource();
     },
 
     playPause: () => {

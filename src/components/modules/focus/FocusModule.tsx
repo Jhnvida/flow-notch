@@ -1,6 +1,15 @@
 import { useGSAP } from "@gsap/react";
+import {
+    Coffee01Icon,
+    PauseIcon,
+    PlayIcon,
+    Rotate01Icon,
+    Tick02Icon,
+    VolumeHighIcon,
+    VolumeMute02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import gsap from "gsap";
-import { Check, Coffee, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { formatTimeMs, getPresetDurationsMs, useFocusStore, type FocusPreset } from "../../../stores/useFocusStore";
 import {
@@ -31,8 +40,6 @@ export function FocusModule() {
     const skipToNextFocus = useFocusStore((s) => s.skipToNextFocus);
     const toggleSound = useFocusStore((s) => s.toggleSound);
     const actionIconRef = useRef<HTMLSpanElement>(null);
-    const resetIconRef = useRef<HTMLSpanElement>(null);
-    const soundIconRef = useRef<HTMLSpanElement>(null);
     const timerDisplayRef = useRef<HTMLParagraphElement>(null);
     const ringWrapRef = useRef<HTMLDivElement>(null);
     const presetGroupRef = useRef<HTMLDivElement>(null);
@@ -110,25 +117,7 @@ export function FocusModule() {
         { scope: presetGroupRef },
     );
 
-    const handleToggleSound = () => {
-        toggleSound();
-        if (soundIconRef.current && !prefersReducedMotion()) {
-            gsap.fromTo(
-                soundIconRef.current,
-                { scale: 0.84 },
-                { scale: 1, duration: 0.13, ease: EASE_SNAP, overwrite: "auto" },
-            );
-        }
-    };
-
     const handleResetOrSkip = () => {
-        if (resetIconRef.current && !prefersReducedMotion()) {
-            gsap.fromTo(
-                resetIconRef.current,
-                { rotation: -120 },
-                { rotation: 0, duration: 0.22, ease: EASE_SETTLE, overwrite: "auto" },
-            );
-        }
         if (status === "completed") {
             skipToNextFocus();
         } else {
@@ -170,9 +159,9 @@ export function FocusModule() {
                             muted={status === "idle" || status === "paused"}
                         >
                             {status === "completed" ? (
-                                <Check size={14} strokeWidth={2} style={{ color: "var(--ink-primary)" }} />
+                                <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.2} style={{ color: "var(--ink-primary)" }} />
                             ) : phase === "break" ? (
-                                <Coffee size={13} strokeWidth={1.7} style={{ color: "var(--ink-secondary)" }} />
+                                <HugeiconsIcon icon={Coffee01Icon} size={14} strokeWidth={1.75} style={{ color: "var(--ink-secondary)" }} />
                             ) : null}
                         </CircularProgress>
                     </div>
@@ -197,8 +186,8 @@ export function FocusModule() {
                     aria-label="Duração do ciclo"
                     className="relative inline-flex h-7.5 shrink-0 items-center rounded-full p-0.5"
                     style={{
-                        background: "var(--surface-subtle)",
-                        border: "1px solid var(--rim-base)",
+                        background: "var(--surface-control)",
+                        border: "1px solid var(--border-subtle)",
                     }}
                 >
                     <span
@@ -206,8 +195,7 @@ export function FocusModule() {
                         aria-hidden="true"
                         className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full"
                         style={{
-                            background: "var(--surface-elevated)",
-                            boxShadow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.14)",
+                            background: "var(--surface-control-active)",
                             willChange: "transform, width",
                         }}
                     />
@@ -240,23 +228,21 @@ export function FocusModule() {
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     <button
                         type="button"
-                        onClick={handleToggleSound}
+                        onClick={toggleSound}
                         aria-label={soundEnabled ? "Silenciar alerta" : "Ativar alerta sonoro"}
                         title={soundEnabled ? "Som ativado" : "Som silenciado"}
-                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] outline-none hover:bg-(--surface-hover) active:scale-[0.93]"
+                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.93]"
                         style={{
                             color: soundEnabled ? "var(--ink-secondary)" : "var(--ink-tertiary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <span ref={soundIconRef} className="inline-flex items-center justify-center">
-                            {soundEnabled ? (
-                                <Volume2 size={14} strokeWidth={1.6} />
-                            ) : (
-                                <VolumeX size={14} strokeWidth={1.6} />
-                            )}
-                        </span>
+                        {soundEnabled ? (
+                            <HugeiconsIcon icon={VolumeHighIcon} size={15} strokeWidth={1.7} />
+                        ) : (
+                            <HugeiconsIcon icon={VolumeMute02Icon} size={15} strokeWidth={1.7} />
+                        )}
                     </button>
 
                     <span className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
@@ -271,17 +257,15 @@ export function FocusModule() {
                         onClick={handleResetOrSkip}
                         aria-label={status === "completed" ? "Pular pausa" : "Reiniciar ciclo"}
                         title={status === "completed" ? "Pular pausa" : "Reiniciar"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.93] disabled:opacity-40"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.93] disabled:opacity-40"
                         style={{
-                            background: "var(--surface-elevated)",
+                            background: "var(--surface-control)",
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <span ref={resetIconRef} className="inline-flex items-center justify-center">
-                            <RotateCcw size={13} strokeWidth={1.7} />
-                        </span>
+                        <HugeiconsIcon icon={Rotate01Icon} size={14} strokeWidth={1.8} />
                     </button>
 
                     <button
@@ -297,11 +281,11 @@ export function FocusModule() {
                     >
                         <span ref={actionIconRef} className="inline-flex items-center justify-center">
                             {status === "running" ? (
-                                <Pause size={11} strokeWidth={2.2} fill="currentColor" />
+                                <HugeiconsIcon icon={PauseIcon} size={12} strokeWidth={2.2} fill="currentColor" />
                             ) : status === "completed" ? (
-                                <Coffee size={12} strokeWidth={2} />
+                                <HugeiconsIcon icon={Coffee01Icon} size={13} strokeWidth={2} />
                             ) : (
-                                <Play size={11} strokeWidth={2} fill="currentColor" />
+                                <HugeiconsIcon icon={PlayIcon} size={12} strokeWidth={2} fill="currentColor" />
                             )}
                         </span>
                         {primaryLabel}

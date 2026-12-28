@@ -28,7 +28,7 @@ export function CircularProgress({
             <div
                 className="absolute inset-0 rounded-full"
                 style={{
-                    background: "var(--surface-elevated)",
+                    background: "var(--surface-control)",
                     WebkitMask: ringMask,
                     mask: ringMask,
                 }}
@@ -39,7 +39,7 @@ export function CircularProgress({
                 style={
                     {
                         "--ring-deg": `${degrees.toFixed(2)}deg`,
-                        opacity: muted ? 0.35 : 0.92,
+                        opacity: muted ? 0.35 : 0.94,
                         WebkitMask: ringMask,
                         mask: ringMask,
                     } as CSSProperties

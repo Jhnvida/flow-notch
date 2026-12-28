@@ -1,5 +1,6 @@
+import { Rotate01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
-import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePillsStore } from "../../../stores/usePillsStore";
 import {
@@ -159,9 +160,9 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                         ? "Pressione a combinação desejada ou Esc para cancelar"
                         : "Clique para alterar o atalho global"
                 }
-                className="flex h-6.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.96] disabled:opacity-50"
+                className="flex h-6.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.96] disabled:opacity-50"
                 style={{
-                    background: recording ? "var(--settings-control-active)" : "var(--settings-control)",
+                    background: recording ? "var(--surface-control-active)" : "var(--surface-control)",
                     color: "var(--ink-primary)",
                     transitionDuration: "var(--dur-micro)",
                     transitionTimingFunction: "var(--ease-snap)",
@@ -190,7 +191,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                             <kbd
                                 className="rounded-[4px] px-1 py-0.5 font-sans text-[11px] leading-none font-medium"
                                 style={{
-                                    background: "var(--settings-control-active)",
+                                    background: "var(--surface-control-active)",
                                     color: "var(--ink-primary)",
                                 }}
                             >
@@ -208,15 +209,15 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                     onClick={() => void handleReset()}
                     title={`Restaurar padrão (${DEFAULT_GLOBAL_SHORTCUT})`}
                     aria-label="Restaurar atalho padrão"
-                    className="flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-[7px] transition-[background-color,color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.93] disabled:opacity-40"
+                    className="flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-[7px] transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.93] disabled:opacity-40"
                     style={{
-                        background: "var(--settings-control)",
+                        background: "var(--surface-control)",
                         color: "var(--ink-secondary)",
                         transitionDuration: "var(--dur-micro)",
                         transitionTimingFunction: "var(--ease-snap)",
                     }}
                 >
-                    <RotateCcw size={12} strokeWidth={1.8} />
+                    <HugeiconsIcon icon={Rotate01Icon} size={13} strokeWidth={1.8} />
                 </button>
             )}
         </div>

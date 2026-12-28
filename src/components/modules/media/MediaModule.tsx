@@ -1,5 +1,6 @@
+import { MusicNote03Icon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import gsap from "gsap";
-import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
 import { EASE_MORPH, EASE_SETTLE, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
@@ -27,8 +28,6 @@ export function MediaModule() {
 
     const trackRef = useRef<HTMLDivElement>(null);
     const playIconRef = useRef<HTMLSpanElement>(null);
-    const prevIconRef = useRef<HTMLSpanElement>(null);
-    const nextIconRef = useRef<HTMLSpanElement>(null);
     const metaRef = useRef<HTMLDivElement>(null);
     const playInitRef = useRef(false);
     const prevTrackKeyRef = useRef(`${title}::${artist}`);
@@ -77,14 +76,6 @@ export function MediaModule() {
             },
         );
     }, [title, artist, hasSession]);
-
-    const kickSkip = (el: HTMLSpanElement | null, dir: -1 | 1) => {
-        if (!el || prefersReducedMotion()) return;
-        gsap.killTweensOf(el);
-        gsap.timeline({ defaults: { overwrite: "auto" } })
-            .to(el, { x: dir * 2.5, duration: 0.055, ease: EASE_SNAP })
-            .to(el, { x: 0, duration: 0.11, ease: EASE_MORPH });
-    };
 
     useEffect(() => {
         if (!isDragging) {
@@ -158,48 +149,51 @@ export function MediaModule() {
     };
 
     return (
-        <div className="flex h-full w-full flex-col justify-between gap-2">
+        <div className="flex h-full w-full flex-col justify-between gap-1.5">
             <div data-layer="body" className="flex min-h-0 flex-1 items-center gap-3">
                 {hasSession && thumbnail ? (
                     <CrossfadeImage
                         src={thumbnail}
                         alt={title}
-                        className="h-11 w-11 shrink-0 rounded-[10px]"
+                        className="h-14 w-14 shrink-0 rounded-[10px]"
                         style={{
                             border: "1px solid var(--rim-base)",
-                            background: "var(--surface-subtle)",
+                            background: "var(--surface-card)",
                         }}
                     />
                 ) : (
                     <div
                         aria-hidden="true"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px]"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[10px]"
                         style={{
-                            background: "var(--surface-subtle)",
-                            border: "1px solid var(--rim-subtle)",
+                            background: "var(--surface-card)",
+                            border: "1px solid var(--border-subtle)",
                             color: "var(--ink-tertiary)",
                         }}
                     >
-                        <Music size={17} strokeWidth={1.65} />
+                        <HugeiconsIcon icon={MusicNote03Icon} size={20} strokeWidth={1.7} />
                     </div>
                 )}
 
                 <div ref={metaRef} className="flex min-w-0 flex-1 flex-col justify-center">
                     <p
-                        className="truncate text-[14px] leading-tight font-semibold tracking-[-0.015em]"
+                        className="truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
                         style={{ color: "var(--ink-primary)" }}
                     >
                         {hasSession ? title : "Nenhuma mídia ativa"}
                     </p>
-                    <p className="mt-1 truncate text-[13px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
+                    <p className="mt-0.5 truncate text-[13px] leading-snug" style={{ color: "var(--ink-secondary)" }}>
                         {hasSession ? artist || "Reproduzindo no Windows" : "Reproduza áudio no Windows"}
                     </p>
                 </div>
             </div>
 
-            <div data-layer="footer" className="flex h-8 w-full shrink-0 items-center gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+            <div data-layer="footer" className="flex w-full shrink-0 flex-col gap-1">
+                <div className="flex h-4 w-full items-center gap-2">
+                    <span
+                        className="w-8 shrink-0 tabular-nums text-[11px] leading-none"
+                        style={{ color: "var(--ink-tertiary)" }}
+                    >
                         {formatSeconds(displayPos)}
                     </span>
 
@@ -217,15 +211,15 @@ export function MediaModule() {
                         onPointerMove={handlePointerMove}
                         onPointerUp={handlePointerUp}
                         onKeyDown={handleSliderKeyDown}
-                        className="group flex h-5 flex-1 items-center rounded-full"
+                        className="group flex h-4 flex-1 items-center rounded-full"
                         style={{
                             cursor: seekable ? "pointer" : "default",
                         }}
                     >
                         <div
-                            className="relative h-0.75 w-full rounded-full transition-[height] group-hover:h-1.25"
+                            className="relative h-1 w-full rounded-full transition-[height] group-hover:h-1.5"
                             style={{
-                                background: "var(--surface-elevated)",
+                                background: "var(--surface-control)",
                                 transitionDuration: "var(--dur-fast)",
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
@@ -245,13 +239,13 @@ export function MediaModule() {
                                     aria-hidden="true"
                                     className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
                                         isDragging
-                                            ? "scale-110"
-                                            : "scale-0 group-hover:scale-100 group-focus-visible:scale-100"
+                                            ? "scale-115"
+                                            : "scale-75 group-hover:scale-105 group-focus-visible:scale-105"
                                     }`}
                                     style={{
                                         left: `${progressPct}%`,
                                         background: "var(--ink-primary)",
-                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.4)",
+                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.45)",
                                         transitionDuration: "var(--dur-fast)",
                                         transitionTimingFunction: "var(--ease-snap)",
                                     }}
@@ -260,30 +254,28 @@ export function MediaModule() {
                         </div>
                     </div>
 
-                    <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                    <span
+                        className="w-8 shrink-0 text-right tabular-nums text-[11px] leading-none"
+                        style={{ color: "var(--ink-tertiary)" }}
+                    >
                         {formatSeconds(durationSecs)}
                     </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-0.5">
+                <div className="flex h-8 w-full items-center justify-center gap-2">
                     <button
                         type="button"
                         disabled={!hasSession || !canPrevious}
-                        onClick={() => {
-                            kickSkip(prevIconRef.current, -1);
-                            previous();
-                        }}
+                        onClick={previous}
                         aria-label="Faixa anterior"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        className="flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-40"
                         style={{
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <span ref={prevIconRef} className="inline-flex items-center justify-center">
-                            <SkipBack size={14} strokeWidth={1.7} />
-                        </span>
+                        <HugeiconsIcon icon={PreviousIcon} size={15} strokeWidth={1.8} />
                     </button>
 
                     <button
@@ -291,7 +283,7 @@ export function MediaModule() {
                         disabled={!hasSession}
                         onClick={playPause}
                         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
+                        className="flex h-8 w-10 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",
@@ -301,9 +293,15 @@ export function MediaModule() {
                     >
                         <span ref={playIconRef} className="inline-flex items-center justify-center">
                             {isPlaying ? (
-                                <Pause size={13} strokeWidth={2.2} fill="currentColor" />
+                                <HugeiconsIcon icon={PauseIcon} size={14} strokeWidth={2.2} fill="currentColor" />
                             ) : (
-                                <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
+                                <HugeiconsIcon
+                                    icon={PlayIcon}
+                                    size={14}
+                                    strokeWidth={2}
+                                    className="translate-x-[0.5px]"
+                                    fill="currentColor"
+                                />
                             )}
                         </span>
                     </button>
@@ -311,21 +309,16 @@ export function MediaModule() {
                     <button
                         type="button"
                         disabled={!hasSession || !canNext}
-                        onClick={() => {
-                            kickSkip(nextIconRef.current, 1);
-                            next();
-                        }}
+                        onClick={next}
                         aria-label="Próxima faixa"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        className="flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-40"
                         style={{
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <span ref={nextIconRef} className="inline-flex items-center justify-center">
-                            <SkipForward size={14} strokeWidth={1.7} />
-                        </span>
+                        <HugeiconsIcon icon={NextIcon} size={15} strokeWidth={1.8} />
                     </button>
                 </div>
             </div>

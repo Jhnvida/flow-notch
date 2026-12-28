@@ -1,57 +1,50 @@
-# FlowNotch — Design System & Especificação Visual (`v3.0`)
+# FlowNotch — Design System & Especificação Visual (`v4.0`)
 
 > **Fonte central de verdade** para o design implementado do **FlowNotch** (Windows 10/11).
 > Este documento reflete exatamente os tokens, medidas, componentes, acessibilidade e animações ativos no código-fonte. **Toda evolução visual futura deve atualizar este arquivo simultaneamente.**
 
 ---
 
-## 1. Identidade Visual e Princípios (Apple HIG + MacBook Notch)
+## 1. Identidade Visual e Princípios (Apple HIG adaptado ao Windows Desktop)
 
-O FlowNotch segue o padrão visual do **MacBook Notch** e da **Dynamic Island**, fundamentado nas **Apple Human Interface Guidelines (HIG)**:
+O FlowNotch adota um padrão de **Hardware-Integrated HUD** fundamentado nos princípios das **Apple Human Interface Guidelines (HIG)** adaptados para Windows 10/11, mouse e teclado:
 
-1. **Integração Física à Moldura (`#000000`):** No tema padrão (_Preto_), o notch usa preto puro opaco (`rgba(0, 0, 0, var(--notch-opacity, 1))`) acoplado em `0 px` à borda da tela por encaixes côncavos (_inverted corners_ em `clip-path: path(...)`), fundindo-se à moldura física do monitor.
-2. **Opacidade Ajustável pelo Usuário:** O controle deslizante de opacidade (`45%–100%`) permite alternar entre preto puro opaco (`100%`, zero blur na GPU) e translucidez suave (ativando `backdrop-filter: blur(...)` proporcional automaticamente abaixo de `99%`).
-3. **3 Pílulas Independentes em Overlay Único:** **Mídia**, **Arquivos** e **Foco** são pílulas autônomas com ativação, estado e ancoragem independentes dentro de uma única janela transparente sobre o `rcWork` do monitor.
-4. **Silêncio em Repouso (`idle`):** Em repouso, todas as três pílulas compartilham exatamente a mesma dimensão (`116 × 32 px` ou `32 × 116 px`) e exibem apenas um ícone centralizado discreto.
-5. **Controles Sólidos e Consistentes:** Dentro das Configurações, seções e controles usam superfícies sólidas opacas (`--settings-card`, `--settings-control`, `--settings-control-active`), evitando empilhamento translúcido leitoso.
-
----
-
-## 2. Sistema de Grid (8pt) e Dimensões
-
-Todo o espaçamento interno segue o **grid de 8pt** (`p-4 = 16 px` nas pílulas expandidas, gaps de `8 px` e `12 px`, botões de rodapé unificados em `32 px`).
-
-### Dimensões das Pílulas (`src/stores/usePillsStore.ts`)
-
-| Pílula / Estado            | Horizontal (`top-*` / `bottom-*`) | Vertical (`center-left` / `center-right`) | Raio Interno |
-| :------------------------- | :-------------------------------: | :---------------------------------------: | :----------: |
-| **Repouso (`idle`)**       |            `116 × 32`             |                `32 × 116`                 |   `14 px`    |
-| **Compacto — Mídia ativa** |            `240 × 32`             |                `32 × 240`                 |   `14 px`    |
-| **Compacto — Foco ativo**  |            `116 × 32`             |                `32 × 116`                 |   `14 px`    |
-| **Expandido — Mídia**      |            `392 × 168`            |                `392 × 168`                |   `18 px`    |
-| **Expandido — Arquivos**   |            `376 × 160`            |                `376 × 160`                |   `18 px`    |
-| **Expandido — Foco**       |            `352 × 160`            |                `352 × 160`                |   `18 px`    |
-| **Configurações (inline)** |            `392 × 384`            |                `392 × 384`                |   `18 px`    |
-
-### Fila Conectada na Mesma Borda (`OverlayStage.tsx` + `NotchShell.tsx`)
-
-- Quando 2 ou 3 pílulas compartilham a mesma âncora, elas se alinham automaticamente ao longo daquela borda com fenda de **`3 px`** (`CLUSTER_GAP = 3`).
-- As orelhinhas côncavas internas (`12 × 12 px`) são omitidas automaticamente (`earStart` / `earEnd`), mantendo curvas côncavas apenas nas duas pontas externas conectadas à moldura e cantos internos discretos de `6 px`.
-- Ao expandir uma pílula da fila, as vizinhas deslizam suavemente (`220 ms`) para abrir espaço sem sobreposição.
+1. **Integração Física à Moldura (`#000000`):** No tema padrão (*Preto* / `smoked`), o chassi usa preto puro opaco (`rgba(0, 0, 0, var(--notch-opacity, 1))`) acoplado em `0 px` à borda da tela por encaixes côncavos (*inverted corners* em `clip-path: path(...)`), fundindo-se à moldura física do monitor.
+2. **Hierarquia por Elevação Sólida:** Em vez de empilhamento translúcido leitoso, o sistema usa 3 níveis sólidos claros: **Nível 0** (chassi `--notch-fill`), **Nível 1** (agrupamentos semânticos `--surface-card` + `--border-subtle`) e **Nível 2** (controles interativos `--surface-control` / `--surface-control-active`).
+3. **Notch Unificado com 4 Módulos:** **Mídia**, **Arquivos (Shelf)**, **Foco (Pomodoro)** e **Agentes de IA (`Agent`)** convivem em um único chassi ancorável em 8 posições da tela, com **Configurações inline** e **Volume HUD** via scroll.
+4. **Geometria Concêntrica:** Raios internos seguem $R_{\text{interno}} = R_{\text{externo}} - \text{inset}$ (`22 px` externo − `12 px` de padding `p-3` = `10 px` nos cards e capas internas), enquanto controles de ação e navegação usam formato pill (`rounded-full`).
+5. **Paleta Monocromática e Contraste Garantido:** Estética neutra (preto, branco e grafites) com **contraste mínimo ≥ 4.5:1 (WCAG AA)** inclusive em metadados (`--ink-tertiary`), sem badges coloridas nem pontos pulsantes decorativos — reservando cor (`--accent-destructive`) exclusivamente para ações destrutivas e erros reais.
 
 ---
 
-## 3. Tipografia (Escala Fechada de 4 Níveis — Apple HIG)
+## 2. Sistema de Grid (4/8 pt) e Dimensões
+
+Todo o espaçamento segue o grid de **4/8 pt** (`p-3 = 12 px` no chassi expandido, header `h-7 = 28 px`, footer unificado `h-8 = 32 px`, gaps de `6–12 px`).
+
+### Dimensões do Notch Unificado (`src/stores/usePillsStore.ts`)
+
+| Estado / Módulo                  | Horizontal (`top-*` / `bottom-*`) | Vertical (`center-left` / `center-right`) | Raio Externo |
+| :------------------------------- | :-------------------------------: | :---------------------------------------: | :----------: |
+| **Repouso (`idle`)**             |            `116 × 32`             |                `32 × 116`                 |   `14 px`    |
+| **Compacto — Mídia / HUD / IA**  |            `240 × 32`             |                `32 × 240`                 |   `14 px`    |
+| **Compacto — Duo (Mídia + Foco)**|            `288 × 32`             |                `32 × 288`                 |   `14 px`    |
+| **Expandido — Mídia**            |            `392 × 176`            |                `392 × 176`                |   `22 px`    |
+| **Expandido — Arquivos / Foco / IA** |        `392 × 168`            |                `392 × 168`                |   `22 px`    |
+| **Configurações (inline)**       | `392 × min(384, viewportH - 48)`  |      `392 × min(384, viewportH - 48)`     |   `22 px`    |
+
+---
+
+## 3. Tipografia (Escala Fechada de 4 Níveis — Desktop)
 
 - **Família única:** `"Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif` (`--font-sans`).
 - **Números tabulares obrigatórios:** `.tabular-nums` em timers, timestamps, porcentagens e contadores.
 
-| Nível             | Tamanho |         Peso          | Uso                                                                   |
-| :---------------- | :-----: | :-------------------: | :-------------------------------------------------------------------- |
-| **Display**       | `28 px` |    `500` (Medium)     | Timer principal do Foco (`tabular-nums`)                              |
-| **Título**        | `14 px` |   `600` (Semibold)    | Nome da faixa em Mídia                                                |
-| **Corpo / Ações** | `13 px` |     `400` / `500`     | Artista, rótulos de Configurações, nomes de arquivo, botões primários |
-| **Metadados**     | `11 px` | `400` / `500` / `600` | Cabeçalhos de pílula, títulos de seção, timestamps, presets, keycaps  |
+| Nível             | Tamanho |         Peso          | Uso                                                                    |
+| :---------------- | :-----: | :-------------------: | :--------------------------------------------------------------------- |
+| **Display**       | `28 px` |    `500` (Medium)     | Timer principal do Foco (`tabular-nums`)                               |
+| **Título**        | `14 px` |   `600` (Semibold)    | Nome da faixa em Mídia, atividade principal do Agente                  |
+| **Corpo / Ações** | `13 px` |     `400` / `500`     | Artista, rótulos de Configurações, nomes de arquivo, botões primários  |
+| **Metadados**     | `11 px` | `400` / `500` / `600` | Cabeçalhos, seções, timestamps, presets, badges, keycaps, mini-pills   |
 
 ---
 
@@ -59,36 +52,40 @@ Todo o espaçamento interno segue o **grid de 8pt** (`p-4 = 16 px` nas pílulas 
 
 Ativado via `data-theme="smoked"` (**Preto** — padrão) ou `data-theme="crystal"` (**Claro**) em `<html>`.
 
-| Token                                      | Preto (`smoked`)                         | Claro (`crystal`)                              | Uso                                                  |
-| :----------------------------------------- | :--------------------------------------- | :--------------------------------------------- | :--------------------------------------------------- |
-| `--notch-fill`                             | `rgba(0, 0, 0, var(--notch-opacity, 1))` | `rgba(245, 245, 247, var(--notch-opacity, 1))` | Fundo do notch e das orelhinhas côncavas             |
-| `--settings-card`                          | `#111113`                                | `#EBEBEF`                                      | Blocos **Interface** e **Sistema** nas Configurações |
-| `--settings-control`                       | `#1C1C1F`                                | `#E1E1E6`                                      | Base sólida de botões, chips, switches e atalho      |
-| `--settings-control-active`                | `#323236`                                | `#FFFFFF`                                      | Estado selecionado em controles de Configurações     |
-| `--settings-control-hover`                 | `#27272B`                                | `#D8D8DF`                                      | Hover tátil em controles de Configurações            |
-| `--settings-border`                        | `#222226`                                | `#DCDCE2`                                      | Contorno e divisores internos das Configurações      |
-| `--rim-base` / `--rim-subtle`              | `rgba(255,255,255,0.08)` / `0.07`        | `rgba(0,0,0,0.09)` / `0.07`                    | Keyline externa do notch e divisores sutis           |
-| `--rim-focus`                              | `rgba(255,255,255,0.45)`                 | `rgba(0,0,0,0.38)`                             | Anel `focus-visible` na navegação por teclado        |
-| `--ink-primary` / `secondary` / `tertiary` | `#F5F5F7` / `#98989D` / `#636366`        | `#1D1D1F` / `#6E6E73` / `#86868B`              | Hierarquia tipográfica Apple                         |
-| `--btn-primary-bg` / `--btn-primary-fg`    | `#FFFFFF` / `#000000`                    | `#1D1D1F` / `#FFFFFF`                          | Ponto focal primário (contraste invertido)           |
+| Token                                      | Preto (`smoked`)                         | Claro (`crystal`)                              | Uso                                                    |
+| :----------------------------------------- | :--------------------------------------- | :--------------------------------------------- | :----------------------------------------------------- |
+| `--notch-fill`                             | `rgba(0, 0, 0, var(--notch-opacity, 1))` | `rgba(245, 245, 247, var(--notch-opacity, 1))` | Chassi externo e orelhinhas côncavas                   |
+| `--surface-card`                           | `#121214`                                | `#EAEAEF`                                      | Sub-cards sólidos (Settings, Shelf, sessão do Agent)   |
+| `--surface-control`                        | `#1C1C1F`                                | `#E0E0E6`                                      | Base sólida de botões secundários, sliders e pills     |
+| `--surface-control-hover`                  | `#26262A`                                | `#D5D5DC`                                      | Hover tátil em controles                               |
+| `--surface-control-active`                 | `#323236`                                | `#FFFFFF`                                      | Segmento ativo e indicador deslizante                  |
+| `--border-subtle`                          | `#222226`                                | `#D8D8DF`                                      | Contorno e divisores internos                          |
+| `--rim-base` / `--rim-top`                 | `rgba(255,255,255,0.07)` / `0.24`        | `rgba(0,0,0,0.09)` / `0.22`                    | Keyline externa do chassi e destaque em drag/alerta    |
+| `--ink-primary` / `secondary` / `tertiary` | `#F5F5F7` / `#AEAEB2` / `#8E8E93`        | `#1D1D1F` / `#48484A` / `#636366`              | Hierarquia tipográfica (todos ≥ 4.5:1)                 |
+| `--btn-primary-bg` / `--btn-primary-fg`    | `#FFFFFF` / `#000000`                    | `#1D1D1F` / `#FFFFFF`                          | CTA primário único por vista                           |
+| `--accent-destructive`                     | `#FF453A`                                | `#D70015`                                      | Ações destrutivas (`TrayContextMenu`) e erros inline   |
 
 ---
 
 ## 5. Módulos e Comportamento Visual
 
+- **Header Unificado (`OverlayStage.tsx`):**
+    - `tablist` com ícones **Hugeicons (Stroke Rounded)** em abas `h-7 w-8 rounded-full`, indicador deslizante GSAP, navegação por setas (`ArrowLeft`/`ArrowRight`/`Home`/`End`), *live dots* neutros e **mini-pill contextual única** (com ícone real do módulo, sem bolinhas coloridas).
 - **Mídia (`MediaModule.tsx` + `CompactMedia.tsx` + `CompactProgressBar.tsx`):**
-    - Expandido: miniatura nítida `44 × 44 px` (`R = 10 px`) com crossfade `180 ms` + capa direcional de fundo com fade adaptado à borda ancorada (topo→baixo, base→cima, esquerda→direita, direita→esquerda) cobrindo inclusive as pontas côncavas.
-    - Compacto: capa `20 × 20 px`, título, 4 barras WASAPI e barrinha de progresso de `2 px` (horizontal na base ou vertical na face interna nas laterais; opacidade reduzida ao pausar; oculta em streams sem duração).
+    - Expandido (`392 × 176 px`): capa `56 × 56 px` (`R = 10 px`), metadados limpos, scrubber em linha dedicada com thumb sempre perceptível quando `seekable`, controles de reprodução centralizados e backdrop direcional calibrado (`0.26` smoked / `0.20` crystal) com scrim de proteção de contraste.
 - **Arquivos (`ShelfModule.tsx`):**
-    - Dropzone e cards horizontais com drag-out nativo e botões de rodapé unificados em `32 px` (`h-8`).
-- **Foco (`FocusModule.tsx` + `CompactFocus.tsx`):**
-    - `CircularProgress` + display `28 px`, presets `25m / 50m` com indicador GSAP e controles de rodapé `32 px`.
+    - Estado vazio com `border-dashed`; durante `isDragOver`, entra em **Modo Drop Focus** (oculta o rodapé e expande a zona de soltura em 100% do corpo); cards em `--surface-card` (`R = 10 px`) acessíveis por teclado (`Enter`/`Space` e `Delete`/`Backspace`) e ícones neutros em `--ink-secondary` (com preview real para imagens).
+- **Foco (`FocusModule.tsx` + `CompactFocus.tsx` + `CircularProgress.tsx`):**
+    - `CircularProgress` monocromático, display `28 px` tabular e presets `25m / 50m` com indicador deslizante limpo.
+- **Agentes de IA (`AgentModule.tsx`):**
+    - Layout tipográfico direto sem card aninhado, sem badges coloridas e sem bolinha piscando: cabeçalho com agente/projeto à esquerda e estado textual discreto à direita, atividade principal em `14 px` Semibold, passo anterior em `--ink-tertiary` e rodapé com tempo decorrido + ação `Limpar` (ou `Conectar`/`Desconectar`).
 - **Configurações (`SettingsModule.tsx` + `ShortcutRecorder.tsx`):**
-    - Integrado na pílula de Mídia (mesma largura `392 px`, sem rolagem) em 2 blocos sólidos: **Interface** (_Pílulas ativas_, _Tema_, _Opacidade_, _Monitor_) e **Sistema** (_Manter visível em tela cheia_, _Iniciar com o Windows_, _Atalho global_).
+    - Altura responsiva (`min(384, viewportH - 48)`), skeleton estrutural no carregamento e 2 blocos sólidos (**Interface** e **Sistema**).
 
 ---
 
-## 6. Acessibilidade e Animações (`src/styles/motion.ts`)
+## 6. Acessibilidade e Animações (`src/styles/motion.ts` + `tokens.css`)
 
-- **Navegação por Teclado:** indicador `:focus-visible` global (`2 px solid var(--rim-focus)`, `outline-offset: 2 px`) em botões, switches e sliders; scrubber de mídia e slider de opacidade operáveis por `ArrowLeft` / `ArrowRight` (`±5s` na mídia, `±5%` na opacidade), `Home` e `End`.
-- **Motion System (GSAP + `CustomEase`):** todas as transições abaixo de `300 ms` (`EASE_SNAP`, `EASE_MORPH`, `EASE_SETTLE`, `EASE_EXIT`), `clip-path` atualizado em 60fps no morph, cleanup estrito em StrictMode e suporte integral a `prefers-reduced-motion`.
+- **Navegação por Teclado:** `:focus-visible` global (`2 px solid var(--rim-focus)`), setas em `tablist`, `TrayContextMenu` e sliders, ativação/remoção por teclado nos cards da Shelf, `Esc` para recolher.
+- **Preferências do Sistema:** suporte nativo a `prefers-reduced-motion`, `prefers-reduced-transparency` (força opacidade `100%` e `blur(0px)`) e `prefers-contrast: more` (reforça bordas e contraste terciário).
+- **Motion System (GSAP + `CustomEase`):** transições abaixo de `300 ms` (`EASE_SNAP`, `EASE_MORPH`, `EASE_SETTLE`, `EASE_EXIT`), `HOVER_INTENT_MS = 165 ms` para evitar expansões acidentais na borda superior, e `clip-path` atualizado em 60 fps.

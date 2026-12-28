@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { playFocusChime } from "../utils/sound";
-import { syncCompactSource } from "./syncCompactSource";
 
 export type FocusPreset = 25 | 50;
 
@@ -79,7 +78,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
-        syncCompactSource();
     },
 
     start: () => {
@@ -91,7 +89,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: baseMs,
             endsAt: now + baseMs,
         });
-        syncCompactSource();
     },
 
     pause: () => {
@@ -129,7 +126,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
-        syncCompactSource();
     },
 
     startBreak: () => {
@@ -142,7 +138,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: breakMs,
             endsAt: now + breakMs,
         });
-        syncCompactSource();
     },
 
     skipToNextFocus: () => {
@@ -157,7 +152,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             remainingMs: focusMs,
             endsAt: null,
         });
-        syncCompactSource();
     },
 
     toggleSound: () => set((prev) => ({ soundEnabled: !prev.soundEnabled })),
@@ -190,7 +184,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 endsAt: null,
                 completionAlert: alert,
             });
-            syncCompactSource();
         } else {
             const { focusMs } = getPresetDurationsMs(state.preset);
             const nextCycle = state.cycle >= state.totalCycles ? 1 : state.cycle + 1;
@@ -203,7 +196,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 endsAt: null,
                 completionAlert: alert,
             });
-            syncCompactSource();
         }
     },
 }));
