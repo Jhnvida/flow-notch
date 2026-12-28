@@ -7,6 +7,53 @@ use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct PillConfig {
+    pub enabled: bool,
+    pub anchor: AnchorPosition,
+}
+
+impl Default for PillConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            anchor: AnchorPosition::TopCenter,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PillsSettings {
+    pub media: PillConfig,
+    pub shelf: PillConfig,
+    pub focus: PillConfig,
+}
+
+impl Default for PillsSettings {
+    fn default() -> Self {
+        Self {
+            media: PillConfig {
+                enabled: true,
+                anchor: AnchorPosition::TopCenter,
+            },
+            shelf: PillConfig {
+                enabled: true,
+                anchor: AnchorPosition::CenterLeft,
+            },
+            focus: PillConfig {
+                enabled: true,
+                anchor: AnchorPosition::CenterRight,
+            },
+        }
+    }
+}
+
+fn default_opacity() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub theme: String,
     pub monitor_index: usize,
@@ -15,6 +62,9 @@ pub struct AppSettings {
     pub autostart: bool,
     pub global_shortcut: String,
     pub anchor: AnchorPosition,
+    pub pills: PillsSettings,
+    #[serde(default = "default_opacity")]
+    pub opacity: f64,
 }
 
 impl Default for AppSettings {
@@ -22,11 +72,13 @@ impl Default for AppSettings {
         Self {
             theme: "smoked".to_string(),
             monitor_index: 0,
-            top_margin: 6.0,
+            top_margin: 0.0,
             auto_hide_fullscreen: true,
             autostart: false,
             global_shortcut: "Alt+Shift+N".to_string(),
             anchor: AnchorPosition::TopCenter,
+            pills: PillsSettings::default(),
+            opacity: 1.0,
         }
     }
 }
@@ -115,10 +167,8 @@ mod tests {
 
     #[test]
     fn persists_and_restores_custom_shortcut_in_json() {
-        let dir = std::env::temp_dir().join(format!(
-            "flownotch-settings-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("flownotch-settings-test-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("settings.json");
 

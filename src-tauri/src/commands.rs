@@ -2,7 +2,10 @@ use crate::media::{MediaCommand, MediaController, MediaState};
 use crate::settings::{self, AppSettings, MonitorInfo, SettingsState};
 use crate::shelf::{self, ShelfItem};
 use crate::shortcuts::{self, ShortcutStatus, ShortcutValidationResult};
-use crate::windows::{self, AnchorPosition, AnchorState, IslandBoundsState};
+use crate::windows::{
+    self, AnchorPosition, AnchorState, DraggingState, IslandBoundsState, PillRect, PillRectsState,
+};
+use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -103,6 +106,7 @@ pub fn settings_update(
 ) -> Result<AppSettings, String> {
     let mut normalized = new_settings;
     normalized.top_margin = normalized.top_margin.clamp(0.0, 48.0);
+    normalized.opacity = normalized.opacity.clamp(0.45, 1.0);
     normalized.global_shortcut = shortcuts::get_status(&app).configured;
 
     if normalized.autostart {
@@ -209,6 +213,53 @@ pub async fn shortcut_suspend(app: AppHandle) -> ShortcutStatus {
 #[tauri::command]
 pub async fn shortcut_resume(app: AppHandle) -> ShortcutStatus {
     shortcuts::resume(&app)
+}
+
+#[tauri::command]
+pub fn set_pill_rects(
+    rects: Vec<PillRect>,
+    state: State<'_, PillRectsState>,
+) -> Result<(), String> {
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "Falha ao atualizar retângulos das pílulas".to_string())?;
+    *guard = rects;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn pill_set_dragging(dragging: bool, state: State<'_, DraggingState>) {
+    state.0.store(dragging, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn pill_set_anchor(
+    app: AppHandle,
+    pill_id: String,
+    anchor: AnchorPosition,
+    state: State<'_, SettingsState>,
+) -> Result<AppSettings, String> {
+    let updated = {
+        let mut guard = state
+            .0
+            .lock()
+            .map_err(|_| "Falha ao atualizar âncora da pílula".to_string())?;
+        match pill_id.as_str() {
+            "media" => {
+                guard.pills.media.anchor = anchor;
+                guard.anchor = anchor;
+            }
+            "shelf" => guard.pills.shelf.anchor = anchor,
+            "focus" => guard.pills.focus.anchor = anchor,
+            _ => return Err(format!("Pílula desconhecida: {pill_id}")),
+        }
+        guard.clone()
+    };
+
+    settings::save_settings(&app, &updated)?;
+    let _ = app.emit("settings://changed", &updated);
+    Ok(updated)
 }
 
 #[tauri::command]

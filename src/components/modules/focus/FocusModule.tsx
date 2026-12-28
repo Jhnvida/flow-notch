@@ -223,7 +223,7 @@ export function FocusModule() {
                     <button
                         type="button"
                         onClick={toggleStartPause}
-                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97]"
+                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97]"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",

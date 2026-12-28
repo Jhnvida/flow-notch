@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useIslandStore } from "../../../stores/useIslandStore";
+import { usePillsStore } from "../../../stores/usePillsStore";
 import {
     captureKeyboardEvent,
     DEFAULT_GLOBAL_SHORTCUT,
@@ -28,7 +28,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
             recordingRef.current = false;
             setRecording(false);
             setHeldModifiers([]);
-            useIslandStore.getState().setRecordingShortcut(false);
+            usePillsStore.getState().setRecordingShortcut(false);
 
             await invoke("window_set_keyboard_capture", { enabled: false }).catch(() => {});
             if (resumeShortcut) {
@@ -45,7 +45,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
         recordingRef.current = true;
         setRecording(true);
         setHeldModifiers([]);
-        useIslandStore.getState().setRecordingShortcut(true);
+        usePillsStore.getState().setRecordingShortcut(true);
 
         await invoke("shortcut_suspend").catch(() => {});
         await invoke("window_set_keyboard_capture", { enabled: true }).catch(() => {});
@@ -137,7 +137,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
         return () => {
             if (recordingRef.current) {
                 recordingRef.current = false;
-                useIslandStore.getState().setRecordingShortcut(false);
+                usePillsStore.getState().setRecordingShortcut(false);
                 void invoke("window_set_keyboard_capture", { enabled: false }).catch(() => {});
                 void invoke("shortcut_resume").catch(() => {});
             }
@@ -146,11 +146,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
 
     const configured = status?.configured ?? DEFAULT_GLOBAL_SHORTCUT;
     const isCustom = configured !== DEFAULT_GLOBAL_SHORTCUT;
-    const tokens = recording
-        ? heldModifiers.length > 0
-            ? heldModifiers
-            : []
-        : formatShortcutParts(configured);
+    const tokens = recording ? (heldModifiers.length > 0 ? heldModifiers : []) : formatShortcutParts(configured);
 
     return (
         <div className="flex items-center gap-1.5" data-no-window-drag>
@@ -158,7 +154,11 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                 type="button"
                 disabled={busy}
                 onClick={() => (recording ? void stopCapture(true) : void startCapture())}
-                title={recording ? "Pressione a combinação desejada ou Esc para cancelar" : "Clique para alterar o atalho global"}
+                title={
+                    recording
+                        ? "Pressione a combinação desejada ou Esc para cancelar"
+                        : "Clique para alterar o atalho global"
+                }
                 className="flex h-6.5 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,border-color,transform] duration-120 outline-none active:scale-[0.97] disabled:opacity-50"
                 style={{
                     background: recording ? "var(--surface-elevated)" : "var(--surface-subtle)",
@@ -179,7 +179,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                                 </span>
                             )}
                             <kbd
-                                className="rounded-[4px] px-1 py-0.5 font-sans text-[10.5px] leading-none font-medium"
+                                className="rounded-[4px] px-1 py-0.5 font-sans text-[11px] leading-none font-medium"
                                 style={{
                                     background: "var(--surface-hover)",
                                     color: "var(--ink-primary)",

@@ -191,7 +191,7 @@ export function ShelfModule() {
                             />
                         </span>
                         <p
-                            className="text-[12px] leading-none"
+                            className="text-[13px] leading-none"
                             style={{
                                 color: isDragOver ? "var(--ink-primary)" : "var(--ink-secondary)",
                             }}
@@ -225,7 +225,7 @@ export function ShelfModule() {
 
                                     <div className="min-w-0 flex-1 pr-3">
                                         <p
-                                            className="truncate text-[12px] leading-tight font-medium"
+                                            className="truncate text-[13px] leading-tight font-medium"
                                             style={{ color: "var(--ink-primary)" }}
                                         >
                                             {item.name}
@@ -302,7 +302,7 @@ export function ShelfModule() {
                     {statusText}
                 </span>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-2">
                     {items.length > 1 && (
                         <button
                             type="button"
@@ -314,7 +314,7 @@ export function ShelfModule() {
                                 )
                             }
                             title="Segure e arraste todos os arquivos para outro aplicativo"
-                            className="flex h-7 cursor-grab items-center rounded-full px-3 text-[11px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97] active:cursor-grabbing"
+                            className="flex h-8 cursor-grab items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97] active:cursor-grabbing"
                             style={{
                                 background: "var(--btn-primary-bg)",
                                 color: "var(--btn-primary-fg)",
@@ -328,7 +328,7 @@ export function ShelfModule() {
                         type="button"
                         disabled={items.length === 0}
                         onClick={clear}
-                        className="flex h-7 items-center rounded-full px-3 text-[11px] leading-none font-medium transition-[background-color,opacity,transform] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.97] disabled:opacity-40"
+                        className="flex h-8 items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,opacity,transform] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.97] disabled:opacity-40"
                         style={{
                             background: "var(--surface-elevated)",
                             color: "var(--ink-secondary)",

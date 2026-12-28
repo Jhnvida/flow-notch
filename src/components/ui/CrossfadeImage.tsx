@@ -22,7 +22,7 @@ export function CrossfadeImage({
 }: CrossfadeImageProps) {
     const [currentSrc, setCurrentSrc] = useState<string | null>(src);
     const [previousSrc, setPreviousSrc] = useState<string | null>(null);
-    const [fadingIn, setFadingIn] = useState(false);
+    const [transitioning, setTransitioning] = useState(false);
 
     useEffect(() => {
         if (src === currentSrc) return;
@@ -30,35 +30,41 @@ export function CrossfadeImage({
         if (!src) {
             setPreviousSrc(null);
             setCurrentSrc(null);
-            setFadingIn(false);
+            setTransitioning(false);
             return;
         }
 
         if (prefersReducedMotion() || !currentSrc) {
             setPreviousSrc(null);
             setCurrentSrc(src);
-            setFadingIn(false);
+            setTransitioning(false);
             return;
         }
 
         setPreviousSrc(currentSrc);
         setCurrentSrc(src);
-        setFadingIn(true);
+        setTransitioning(true);
 
         const raf = window.requestAnimationFrame(() => {
-            setFadingIn(false);
+            setTransitioning(false);
         });
-        const timer = window.setTimeout(() => {
-            setPreviousSrc(null);
-        }, CROSSFADE_MS + 20);
 
         return () => {
             window.cancelAnimationFrame(raf);
-            window.clearTimeout(timer);
         };
     }, [src, currentSrc]);
 
+    useEffect(() => {
+        if (!previousSrc) return;
+        const timer = window.setTimeout(() => {
+            setPreviousSrc(null);
+        }, CROSSFADE_MS + 30);
+        return () => window.clearTimeout(timer);
+    }, [previousSrc]);
+
     if (!currentSrc && !previousSrc) return null;
+
+    const targetOpacity = typeof imgStyle?.opacity === "number" ? imgStyle.opacity : 1;
 
     return (
         <span className={`relative block overflow-hidden ${className}`} style={style}>
@@ -68,7 +74,12 @@ export function CrossfadeImage({
                     alt=""
                     aria-hidden="true"
                     className={`absolute inset-0 ${imgClassName}`}
-                    style={imgStyle}
+                    style={{
+                        ...imgStyle,
+                        opacity: transitioning ? targetOpacity : 0,
+                        transition: `opacity ${CROSSFADE_MS}ms ease-out`,
+                        willChange: "opacity",
+                    }}
                 />
             )}
             {currentSrc && (
@@ -78,7 +89,7 @@ export function CrossfadeImage({
                     className={`relative block ${imgClassName}`}
                     style={{
                         ...imgStyle,
-                        opacity: fadingIn ? 0 : (imgStyle?.opacity ?? 1),
+                        opacity: transitioning ? 0 : targetOpacity,
                         transition: `opacity ${CROSSFADE_MS}ms ease-out`,
                         willChange: "opacity",
                     }}

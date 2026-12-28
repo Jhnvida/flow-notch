@@ -1,13 +1,17 @@
 import gsap from "gsap";
-import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
 import { EASE_MORPH, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { CrossfadeImage } from "../../ui/CrossfadeImage";
+
+const SEEK_STEP_SECS = 5;
 
 export function MediaModule() {
     const hasSession = useMediaStore((s) => s.hasSession);
     const title = useMediaStore((s) => s.title);
     const artist = useMediaStore((s) => s.artist);
+    const thumbnail = useMediaStore((s) => s.thumbnail);
     const isPlaying = useMediaStore((s) => s.isPlaying);
     const positionSecs = useMediaStore((s) => s.positionSecs);
     const durationSecs = useMediaStore((s) => s.durationSecs);
@@ -72,6 +76,7 @@ export function MediaModule() {
         return () => window.clearInterval(id);
     }, [hasSession, isPlaying, isDragging, positionSecs, durationSecs, lastUpdatedMs]);
 
+    const seekable = hasSession && canSeek && durationSecs > 0;
     const progressPct = durationSecs > 0 ? Math.min(100, Math.max(0, (displayPos / durationSecs) * 100)) : 0;
 
     const computeSeekSecs = (clientX: number): number => {
@@ -83,7 +88,7 @@ export function MediaModule() {
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!hasSession || !canSeek || durationSecs <= 0) return;
+        if (!seekable) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         setIsDragging(true);
         setDisplayPos(computeSeekSecs(e.clientX));
@@ -102,23 +107,69 @@ export function MediaModule() {
         seek(target);
     };
 
+    const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!seekable) return;
+        let target: number | null = null;
+
+        if (e.key === "ArrowLeft") {
+            target = Math.max(0, displayPos - SEEK_STEP_SECS);
+        } else if (e.key === "ArrowRight") {
+            target = Math.min(durationSecs, displayPos + SEEK_STEP_SECS);
+        } else if (e.key === "Home") {
+            target = 0;
+        } else if (e.key === "End") {
+            target = durationSecs;
+        }
+
+        if (target !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            setDisplayPos(target);
+            seek(target);
+        }
+    };
+
     return (
-        <div className="flex h-full w-full flex-col justify-between">
-            <div data-layer="body" className="flex h-14 w-full flex-col justify-center">
-                <p
-                    className="truncate text-[15px] leading-tight font-semibold tracking-[-0.015em]"
-                    style={{ color: "var(--ink-primary)" }}
-                >
-                    {hasSession ? title : "Nenhuma mídia ativa"}
-                </p>
-                <p className="mt-1 truncate text-[12px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
-                    {hasSession
-                        ? artist || "Reproduzindo no Windows"
-                        : "Reproduza áudio no Windows para controlar aqui"}
-                </p>
+        <div className="flex h-full w-full flex-col justify-between gap-2">
+            <div data-layer="body" className="flex min-h-0 flex-1 items-center gap-3">
+                {hasSession && thumbnail ? (
+                    <CrossfadeImage
+                        src={thumbnail}
+                        alt={title}
+                        className="h-11 w-11 shrink-0 rounded-[10px]"
+                        style={{
+                            border: "1px solid var(--rim-base)",
+                            background: "var(--surface-subtle)",
+                        }}
+                    />
+                ) : (
+                    <div
+                        aria-hidden="true"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px]"
+                        style={{
+                            background: "var(--surface-subtle)",
+                            border: "1px solid var(--rim-subtle)",
+                            color: "var(--ink-tertiary)",
+                        }}
+                    >
+                        <Music size={17} strokeWidth={1.65} />
+                    </div>
+                )}
+
+                <div className="flex min-w-0 flex-1 flex-col justify-center">
+                    <p
+                        className="truncate text-[14px] leading-tight font-semibold tracking-[-0.015em]"
+                        style={{ color: "var(--ink-primary)" }}
+                    >
+                        {hasSession ? title : "Nenhuma mídia ativa"}
+                    </p>
+                    <p className="mt-1 truncate text-[13px] leading-tight" style={{ color: "var(--ink-secondary)" }}>
+                        {hasSession ? artist || "Reproduzindo no Windows" : "Reproduza áudio no Windows"}
+                    </p>
+                </div>
             </div>
 
-            <div data-layer="footer" className="flex h-8 w-full items-center gap-3">
+            <div data-layer="footer" className="flex h-8 w-full shrink-0 items-center gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="tabular-nums text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
                         {formatSeconds(displayPos)}
@@ -128,16 +179,19 @@ export function MediaModule() {
                         ref={trackRef}
                         data-no-window-drag
                         role="slider"
+                        tabIndex={seekable ? 0 : -1}
                         aria-label="Progresso da mídia"
                         aria-valuemin={0}
                         aria-valuemax={Math.round(durationSecs)}
                         aria-valuenow={Math.round(displayPos)}
+                        aria-valuetext={`${formatSeconds(displayPos)} de ${formatSeconds(durationSecs)}`}
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
                         onPointerUp={handlePointerUp}
-                        className="group flex h-5 flex-1 items-center"
+                        onKeyDown={handleSliderKeyDown}
+                        className="group flex h-5 flex-1 items-center rounded-full"
                         style={{
-                            cursor: hasSession && canSeek && durationSecs > 0 ? "pointer" : "default",
+                            cursor: seekable ? "pointer" : "default",
                         }}
                     >
                         <div
@@ -151,16 +205,18 @@ export function MediaModule() {
                                     background: "var(--ink-primary)",
                                 }}
                             />
-                            {hasSession && canSeek && durationSecs > 0 && (
+                            {seekable && (
                                 <span
                                     aria-hidden="true"
                                     className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-140 ${
-                                        isDragging ? "scale-110" : "scale-0 group-hover:scale-100"
+                                        isDragging
+                                            ? "scale-110"
+                                            : "scale-0 group-hover:scale-100 group-focus-visible:scale-100"
                                     }`}
                                     style={{
                                         left: `${progressPct}%`,
                                         background: "var(--ink-primary)",
-                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.35)",
+                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.4)",
                                     }}
                                 />
                             )}

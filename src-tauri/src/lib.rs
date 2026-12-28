@@ -8,28 +8,29 @@ mod windows;
 
 use settings::SettingsState;
 use shortcuts::ShortcutManagerState;
-use std::sync::{
-    Arc, Mutex,
-    atomic::AtomicBool,
-};
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
-use windows::{AnchorPosition, AnchorState, DraggingState, IslandBounds, IslandBoundsState, UserHiddenState};
+use windows::{
+    AnchorPosition, AnchorState, DraggingState, IslandBounds, IslandBoundsState, PillRectsState,
+    UserHiddenState,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let bounds_arc = Arc::new(Mutex::new(IslandBounds::default()));
-    let bounds_for_watcher = Arc::clone(&bounds_arc);
+    let pill_rects_arc = Arc::new(Mutex::new(Vec::new()));
+    let pill_rects_for_watcher = Arc::clone(&pill_rects_arc);
     let user_hidden_arc = Arc::new(AtomicBool::new(false));
     let user_hidden_for_fs = Arc::clone(&user_hidden_arc);
     let anchor_arc = Arc::new(Mutex::new(AnchorPosition::TopCenter));
-    let anchor_for_watcher = Arc::clone(&anchor_arc);
     let anchor_for_setup = Arc::clone(&anchor_arc);
     let dragging_arc = Arc::new(AtomicBool::new(false));
     let dragging_for_watcher = Arc::clone(&dragging_arc);
 
     tauri::Builder::default()
         .manage(IslandBoundsState(bounds_arc))
+        .manage(PillRectsState(pill_rects_arc))
         .manage(UserHiddenState(user_hidden_arc))
         .manage(AnchorState(anchor_arc))
         .manage(DraggingState(dragging_arc))
@@ -101,8 +102,7 @@ pub fn run() {
 
                 windows::start_click_through_watcher(
                     main_window.clone(),
-                    bounds_for_watcher,
-                    anchor_for_watcher,
+                    pill_rects_for_watcher,
                     dragging_for_watcher,
                 );
                 windows::fullscreen::start_fullscreen_watcher(
@@ -116,6 +116,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::set_island_bounds,
+            commands::set_pill_rects,
+            commands::pill_set_dragging,
+            commands::pill_set_anchor,
             commands::media_get_state,
             commands::media_play_pause,
             commands::media_next,
