@@ -1,3 +1,4 @@
+mod agent;
 mod commands;
 mod media;
 mod settings;
@@ -6,6 +7,7 @@ mod shortcuts;
 mod tray;
 mod windows;
 
+use agent::AgentState;
 use settings::SettingsState;
 use shortcuts::ShortcutManagerState;
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
@@ -27,6 +29,8 @@ pub fn run() {
     let anchor_for_setup = Arc::clone(&anchor_arc);
     let dragging_arc = Arc::new(AtomicBool::new(false));
     let dragging_for_watcher = Arc::clone(&dragging_arc);
+    let agent_state = AgentState::default();
+    let agent_arc_for_listener = Arc::clone(&agent_state.0);
 
     tauri::Builder::default()
         .manage(IslandBoundsState(bounds_arc))
@@ -34,6 +38,7 @@ pub fn run() {
         .manage(UserHiddenState(user_hidden_arc))
         .manage(AnchorState(anchor_arc))
         .manage(DraggingState(dragging_arc))
+        .manage(agent_state)
         .manage(ShortcutManagerState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_drag::init())
@@ -63,6 +68,8 @@ pub fn run() {
 
             let media_controller = media::start_smtc_service(app.handle().clone());
             app.manage(media_controller);
+
+            agent::start_agent_listener(app.handle().clone(), agent_arc_for_listener);
 
             if let Err(err) = tray::setup_tray(app.handle()) {
                 eprintln!("Falha ao configurar System Tray: {err}");
@@ -132,6 +139,10 @@ pub fn run() {
             commands::media_seek,
             commands::audio_get_volume,
             commands::audio_adjust_volume,
+            commands::agent_get_state,
+            commands::agent_clear_sessions,
+            commands::agent_get_hook_status,
+            commands::agent_set_hooks_enabled,
             commands::shelf_inspect_files,
             commands::shelf_validate_paths,
             commands::shelf_reveal_in_explorer,

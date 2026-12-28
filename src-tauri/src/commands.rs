@@ -1,3 +1,4 @@
+use crate::agent::{self, AgentHookStatus, AgentState, AgentStatePayload};
 use crate::media::{
     MediaCommand, MediaController, MediaState,
     volume::{self, VolumeState},
@@ -74,6 +75,30 @@ pub fn audio_adjust_volume(
         None
     };
     volume::adjust_media_or_master_volume(app_id, delta)
+}
+
+#[tauri::command]
+pub fn agent_get_state(state: State<'_, AgentState>) -> AgentStatePayload {
+    agent::get_state_snapshot(&state)
+}
+
+#[tauri::command]
+pub fn agent_clear_sessions(app: AppHandle, state: State<'_, AgentState>) {
+    agent::clear_sessions(&app, &state);
+}
+
+#[tauri::command]
+pub fn agent_get_hook_status() -> AgentHookStatus {
+    agent::get_hook_status()
+}
+
+#[tauri::command]
+pub fn agent_set_hooks_enabled(app: AppHandle, enabled: bool) -> Result<AgentHookStatus, String> {
+    if enabled {
+        agent::install_hooks(&app)
+    } else {
+        agent::uninstall_hooks()
+    }
 }
 
 #[tauri::command]

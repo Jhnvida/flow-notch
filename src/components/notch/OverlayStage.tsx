@@ -2,14 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
-import { Check, FolderOpen, Music, Settings, Timer, Volume1, Volume2, VolumeX } from "lucide-react";
+import { Check, FolderOpen, Music, Settings, Sparkles, Timer, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type AgentSession, type AgentStatePayload, useAgentStore } from "../../stores/useAgentStore";
 import { formatTimeMs, useFocusStore } from "../../stores/useFocusStore";
 import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
 import { getUnifiedNotchDimensions, isVerticalAnchor, type PillId, usePillsStore } from "../../stores/usePillsStore";
 import { useShelfStore } from "../../stores/useShelfStore";
 import { animateSlidingIndicator, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
+import { AgentModule } from "../modules/agent/AgentModule";
 import { CircularProgress } from "../modules/focus/CircularProgress";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
@@ -26,9 +28,10 @@ const MODULE_META: Record<PillId, { label: string; icon: typeof Music }> = {
     media: { label: "Mídia", icon: Music },
     shelf: { label: "Arquivos", icon: FolderOpen },
     focus: { label: "Foco", icon: Timer },
+    agent: { label: "IA", icon: Sparkles },
 };
 
-const MODULE_ORDER: readonly PillId[] = ["media", "shelf", "focus"];
+const MODULE_ORDER: readonly PillId[] = ["media", "shelf", "focus", "agent"];
 
 interface VolumeHudState {
     level: number;
@@ -107,6 +110,70 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
                 style={{ color: "var(--ink-secondary)" }}
             >
                 {pct}%
+            </span>
+        </div>
+    );
+}
+
+function CompactAgent({ vertical, session }: { vertical: boolean; session: AgentSession }) {
+    const isRunning = session.state === "thinking" || session.state === "working";
+    const isDone = session.state === "done";
+
+    if (vertical) {
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 py-3">
+                {isDone ? (
+                    <span
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                        style={{ background: "var(--ink-primary)", color: "var(--glass-bg)" }}
+                    >
+                        <Check size={10} strokeWidth={2.6} />
+                    </span>
+                ) : (
+                    <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 shrink-0 rounded-full ${isRunning ? "animate-pulse" : ""}`}
+                        style={{ background: "var(--ink-primary)" }}
+                    />
+                )}
+                <span
+                    className="min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-[1.2] font-medium tracking-[-0.01em]"
+                    style={{
+                        color: "var(--ink-primary)",
+                        writingMode: "vertical-rl",
+                        textOrientation: "mixed",
+                    }}
+                >
+                    {session.detail}
+                </span>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex h-full w-full items-center gap-2 px-3">
+            {isDone ? (
+                <span
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                    style={{ background: "var(--ink-primary)", color: "var(--glass-bg)" }}
+                >
+                    <Check size={10} strokeWidth={2.6} />
+                </span>
+            ) : (
+                <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 shrink-0 rounded-full ${isRunning ? "animate-pulse" : ""}`}
+                    style={{ background: "var(--ink-primary)" }}
+                />
+            )}
+            <span
+                className="min-w-0 flex-1 truncate text-[12px] leading-[1.2] font-medium tracking-[-0.01em]"
+                style={{ color: "var(--ink-primary)" }}
+            >
+                {session.detail}
+            </span>
+            <span className="shrink-0 text-[10px] leading-none font-medium" style={{ color: "var(--ink-tertiary)" }}>
+                {session.agent}
             </span>
         </div>
     );
@@ -374,6 +441,9 @@ export function OverlayStage() {
     const focusStatus = useFocusStore((s) => s.status);
     const focusCompletionAlert = useFocusStore((s) => s.completionAlert);
     const clearFocusCompletionAlert = useFocusStore((s) => s.clearCompletionAlert);
+    const agentSessions = useAgentStore((s) => s.sessions);
+    const agentAlert = useAgentStore((s) => s.alert);
+    const clearAgentAlert = useAgentStore((s) => s.clearAlert);
     const mediaHasSession = useMediaStore((s) => s.hasSession);
     const mediaThumbnail = useMediaStore((s) => s.thumbnail);
     const isShelfDragOver = useShelfStore((s) => s.isDragOver);
@@ -386,7 +456,12 @@ export function OverlayStage() {
     const collapsedInnerRef = useRef<HTMLDivElement>(null);
     const navIndicatorRef = useRef<HTMLSpanElement>(null);
     const navIndicatorTlRef = useRef<gsap.core.Timeline | null>(null);
-    const navBtnRefs = useRef<Record<PillId, HTMLButtonElement | null>>({ media: null, shelf: null, focus: null });
+    const navBtnRefs = useRef<Record<PillId, HTMLButtonElement | null>>({
+        media: null,
+        shelf: null,
+        focus: null,
+        agent: null,
+    });
     const navInitRef = useRef(false);
     const prevViewKeyRef = useRef<string>(isSettingsOpen ? "settings" : activeModule);
     const prevCollapsedModeRef = useRef<string>("idle");
@@ -410,7 +485,7 @@ export function OverlayStage() {
 
         const reduced = prefersReducedMotion();
         const orderIndex = (key: string) => {
-            if (key === "settings") return 3;
+            if (key === "settings") return 4;
             return MODULE_ORDER.indexOf(key as PillId);
         };
         const dir = orderIndex(viewKey) >= orderIndex(prev) ? 1 : -1;
@@ -579,7 +654,8 @@ export function OverlayStage() {
         listen("island://toggle-expand", () => {
             const hasMedia = useMediaStore.getState().hasSession;
             const hasFocus = useFocusStore.getState().status !== "idle";
-            usePillsStore.getState().toggleExpanded(hasMedia, hasFocus);
+            const hasAgent = useAgentStore.getState().sessions.length > 0;
+            usePillsStore.getState().toggleExpanded(hasMedia, hasFocus, hasAgent);
         })
             .then((fn) => {
                 if (cancelled) fn();
@@ -733,6 +809,50 @@ export function OverlayStage() {
     }, []);
 
     useEffect(() => {
+        let cancelled = false;
+        let unlistenAgent: (() => void) | undefined;
+
+        invoke<AgentStatePayload>("agent_get_state")
+            .then((initial) => {
+                if (!cancelled) useAgentStore.getState().applyState(initial);
+            })
+            .catch(() => {});
+
+        listen<AgentStatePayload>("agent://state-changed", (event) => {
+            useAgentStore.getState().applyState(event.payload);
+        })
+            .then((fn) => {
+                if (cancelled) fn();
+                else unlistenAgent = fn;
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+            unlistenAgent?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!agentAlert) return;
+        setNotchPulse((n) => n + 1);
+        setFocusAlertHighlight(true);
+
+        const rimTimer = window.setTimeout(() => {
+            setFocusAlertHighlight(false);
+        }, 1600);
+
+        const alertTimer = window.setTimeout(() => {
+            clearAgentAlert();
+        }, 3500);
+
+        return () => {
+            window.clearTimeout(rimTimer);
+            window.clearTimeout(alertTimer);
+        };
+    }, [agentAlert, clearAgentAlert]);
+
+    useEffect(() => {
         if (!focusCompletionAlert) return;
         setNotchPulse((n) => n + 1);
         setFocusAlertHighlight(true);
@@ -784,9 +904,16 @@ export function OverlayStage() {
 
     const vertical = isVerticalAnchor(anchor);
     const hasActiveFocus = focusStatus !== "idle";
+    const activeAgentSession = agentSessions[0] ?? null;
+    const isAgentLive =
+        activeAgentSession !== null &&
+        (activeAgentSession.state === "thinking" ||
+            activeAgentSession.state === "working" ||
+            activeAgentSession.state === "waiting");
     const showMediaCompact = mediaHasSession;
     const showFocusCompact = hasActiveFocus;
-    const hasTransientHud = Boolean(volumeHud || focusCompletionAlert);
+    const showAgentCompact = !showMediaCompact && !showFocusCompact && isAgentLive;
+    const hasTransientHud = Boolean(volumeHud || focusCompletionAlert || agentAlert || showAgentCompact);
 
     const collapsedDims = getUnifiedNotchDimensions(
         anchor,
@@ -810,7 +937,8 @@ export function OverlayStage() {
         !isSettingsOpen &&
         (!expanded || activeModule === "media") &&
         !volumeHud &&
-        !focusCompletionAlert;
+        !focusCompletionAlert &&
+        !agentAlert;
 
     const backdropLayout = getDirectionalBackdropLayout(anchor, theme);
 
@@ -818,13 +946,17 @@ export function OverlayStage() {
         ? "volume"
         : focusCompletionAlert
           ? "focus-alert"
-          : showMediaCompact && showFocusCompact
-            ? "duo"
-            : showMediaCompact
-              ? "media"
-              : showFocusCompact
-                ? "focus"
-                : "idle";
+          : agentAlert
+            ? "agent-alert"
+            : showMediaCompact && showFocusCompact
+              ? "duo"
+              : showMediaCompact
+                ? "media"
+                : showFocusCompact
+                  ? "focus"
+                  : showAgentCompact
+                    ? "agent"
+                    : "idle";
 
     useEffect(() => {
         const prev = prevCollapsedModeRef.current;
@@ -876,6 +1008,23 @@ export function OverlayStage() {
         if (focusCompletionAlert) {
             return <CompactFocusAlert vertical={vertical} kind={focusCompletionAlert.kind} />;
         }
+        if (agentAlert) {
+            return (
+                <CompactAgent
+                    vertical={vertical}
+                    session={{
+                        id: String(agentAlert.id),
+                        agent: agentAlert.agent,
+                        project: "",
+                        state: agentAlert.kind,
+                        detail: agentAlert.detail,
+                        startedAtMs: agentAlert.id,
+                        updatedAtMs: agentAlert.id,
+                        recentSteps: [],
+                    }}
+                />
+            );
+        }
         if (showMediaCompact && showFocusCompact) {
             return <CompactDuo vertical={vertical} anchor={anchor} />;
         }
@@ -884,6 +1033,9 @@ export function OverlayStage() {
         }
         if (showFocusCompact) {
             return <CompactFocus vertical={vertical} />;
+        }
+        if (showAgentCompact && activeAgentSession) {
+            return <CompactAgent vertical={vertical} session={activeAgentSession} />;
         }
         return <IdleNotchPill vertical={vertical} hasShelfItems={shelfItemCount > 0} />;
     })();
@@ -894,7 +1046,12 @@ export function OverlayStage() {
             usePillsStore.getState().openModule("focus");
             return;
         }
-        expandContextual(mediaHasSession, hasActiveFocus);
+        if (agentAlert) {
+            clearAgentAlert();
+            usePillsStore.getState().openModule("agent");
+            return;
+        }
+        expandContextual(mediaHasSession, hasActiveFocus, isAgentLive);
     };
 
     return (
@@ -1033,7 +1190,8 @@ export function OverlayStage() {
                                             !isActive &&
                                             ((id === "focus" && hasActiveFocus) ||
                                                 (id === "shelf" && shelfItemCount > 0) ||
-                                                (id === "media" && mediaHasSession));
+                                                (id === "media" && mediaHasSession) ||
+                                                (id === "agent" && isAgentLive));
 
                                         return (
                                             <button
@@ -1102,6 +1260,8 @@ export function OverlayStage() {
                                 <ShelfModule />
                             ) : activeModule === "focus" ? (
                                 <FocusModule />
+                            ) : activeModule === "agent" ? (
+                                <AgentModule />
                             ) : (
                                 <MediaModule />
                             )}
