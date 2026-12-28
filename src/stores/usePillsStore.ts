@@ -3,66 +3,56 @@ import type { AnchorPosition, GlassTheme } from "../types";
 
 export type PillId = "media" | "shelf" | "focus";
 
-export interface PillConfig {
-    enabled: boolean;
-    anchor: AnchorPosition;
-}
-
-export interface PillsSettings {
-    media: PillConfig;
-    shelf: PillConfig;
-    focus: PillConfig;
-}
-
 export function isVerticalAnchor(anchor: AnchorPosition): boolean {
     return anchor === "center-left" || anchor === "center-right";
 }
 
-export function getPillDimensions(
-    id: PillId,
-    expanded: boolean,
+export function resolveContextualModule(hasActiveMedia: boolean, hasActiveFocus: boolean): PillId {
+    if (hasActiveFocus && !hasActiveMedia) return "focus";
+    return "media";
+}
+
+export function getUnifiedNotchDimensions(
     anchor: AnchorPosition,
-    isSettingsOpen = false,
-    hasActiveMedia = false,
+    expanded: boolean,
+    isSettingsOpen: boolean,
+    showMediaCompact: boolean,
+    showFocusCompact: boolean,
 ): { width: number; height: number } {
     const vertical = isVerticalAnchor(anchor);
 
     if (!expanded) {
-        if (id === "media" && hasActiveMedia) {
+        if (showMediaCompact && showFocusCompact) {
+            return vertical ? { width: 32, height: 288 } : { width: 288, height: 32 };
+        }
+        if (showMediaCompact) {
             return vertical ? { width: 32, height: 240 } : { width: 240, height: 32 };
         }
         return vertical ? { width: 32, height: 116 } : { width: 116, height: 32 };
     }
 
-    if (id === "media") {
-        if (isSettingsOpen) {
-            return { width: 392, height: 384 };
-        }
-        return { width: 392, height: 168 };
+    if (isSettingsOpen) {
+        return { width: 392, height: 348 };
     }
 
-    if (id === "shelf") {
-        return { width: 376, height: 160 };
-    }
-
-    return { width: 352, height: 160 };
+    return { width: 392, height: 168 };
 }
 
 interface PillsStore {
-    configs: PillsSettings;
-    expanded: Record<PillId, boolean>;
+    anchor: AnchorPosition;
+    expanded: boolean;
+    activeModule: PillId;
     isSettingsOpen: boolean;
     isRecordingShortcut: boolean;
     theme: GlassTheme;
     opacity: number;
 
-    setConfigs: (configs: PillsSettings) => void;
-    setPillAnchor: (id: PillId, anchor: AnchorPosition) => void;
-    setPillEnabled: (id: PillId, enabled: boolean) => void;
-    expandPill: (id: PillId) => void;
-    collapsePill: (id: PillId) => void;
-    collapseAll: () => void;
-    toggleMediaPill: () => void;
+    setAnchor: (anchor: AnchorPosition) => void;
+    setActiveModule: (id: PillId) => void;
+    expandContextual: (hasActiveMedia: boolean, hasActiveFocus: boolean) => void;
+    openModule: (id: PillId) => void;
+    collapse: () => void;
+    toggleExpanded: (hasActiveMedia: boolean, hasActiveFocus: boolean) => void;
     openSettings: () => void;
     closeSettings: () => void;
     toggleSettings: () => void;
@@ -72,87 +62,84 @@ interface PillsStore {
 }
 
 export const usePillsStore = create<PillsStore>((set) => ({
-    configs: {
-        media: { enabled: true, anchor: "top-center" },
-        shelf: { enabled: true, anchor: "center-left" },
-        focus: { enabled: true, anchor: "center-right" },
-    },
-    expanded: {
-        media: false,
-        shelf: false,
-        focus: false,
-    },
+    anchor: "top-center",
+    expanded: false,
+    activeModule: "media",
     isSettingsOpen: false,
     isRecordingShortcut: false,
     theme: "smoked",
     opacity: 1,
 
-    setConfigs: (configs) => set({ configs }),
+    setAnchor: (anchor) => set({ anchor }),
 
-    setPillAnchor: (id, anchor) =>
-        set((prev) => ({
-            configs: {
-                ...prev.configs,
-                [id]: { ...prev.configs[id], anchor },
-            },
-        })),
-
-    setPillEnabled: (id, enabled) =>
-        set((prev) => ({
-            configs: {
-                ...prev.configs,
-                [id]: { ...prev.configs[id], enabled },
-            },
-            expanded: enabled ? prev.expanded : { ...prev.expanded, [id]: false },
-        })),
-
-    expandPill: (id) =>
-        set((prev) => ({
-            expanded: { ...prev.expanded, [id]: true },
-        })),
-
-    collapsePill: (id) =>
-        set((prev) => ({
-            expanded: { ...prev.expanded, [id]: false },
-            isSettingsOpen: id === "media" ? false : prev.isSettingsOpen,
-            isRecordingShortcut: id === "media" ? false : prev.isRecordingShortcut,
-        })),
-
-    collapseAll: () =>
+    setActiveModule: (id) =>
         set({
-            expanded: { media: false, shelf: false, focus: false },
+            activeModule: id,
             isSettingsOpen: false,
             isRecordingShortcut: false,
         }),
 
-    toggleMediaPill: () =>
+    expandContextual: (hasActiveMedia, hasActiveFocus) =>
         set((prev) => {
-            const next = !prev.expanded.media;
+            if (prev.expanded) return prev;
             return {
-                expanded: { ...prev.expanded, media: next },
-                isSettingsOpen: next ? prev.isSettingsOpen : false,
-                isRecordingShortcut: next ? prev.isRecordingShortcut : false,
+                expanded: true,
+                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus),
+            };
+        }),
+
+    openModule: (id) =>
+        set({
+            expanded: true,
+            activeModule: id,
+            isSettingsOpen: false,
+            isRecordingShortcut: false,
+        }),
+
+    collapse: () =>
+        set({
+            expanded: false,
+            isSettingsOpen: false,
+            isRecordingShortcut: false,
+        }),
+
+    toggleExpanded: (hasActiveMedia, hasActiveFocus) =>
+        set((prev) => {
+            if (prev.expanded) {
+                return {
+                    expanded: false,
+                    isSettingsOpen: false,
+                    isRecordingShortcut: false,
+                };
+            }
+            return {
+                expanded: true,
+                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus),
+                isSettingsOpen: false,
             };
         }),
 
     openSettings: () =>
-        set((prev) => ({
-            configs: {
-                ...prev.configs,
-                media: { ...prev.configs.media, enabled: true },
-            },
-            expanded: { ...prev.expanded, media: true },
+        set({
+            expanded: true,
             isSettingsOpen: true,
-        })),
+        }),
 
-    closeSettings: () => set({ isSettingsOpen: false, isRecordingShortcut: false }),
+    closeSettings: () =>
+        set({
+            isSettingsOpen: false,
+            isRecordingShortcut: false,
+        }),
 
     toggleSettings: () =>
         set((prev) =>
             prev.isSettingsOpen
-                ? { isSettingsOpen: false, isRecordingShortcut: false }
+                ? {
+                      isSettingsOpen: false,
+                      isRecordingShortcut: false,
+                  }
                 : {
-                      expanded: { ...prev.expanded, media: true },
+                      expanded: true,
                       isSettingsOpen: true,
                   },
         ),
@@ -160,22 +147,17 @@ export const usePillsStore = create<PillsStore>((set) => ({
     setRecordingShortcut: (isRecordingShortcut) => set({ isRecordingShortcut }),
 
     setTheme: (theme) => {
-        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.dataset.theme = theme;
         set({ theme });
     },
 
-    setOpacity: (raw) => {
-        const opacity = Math.min(1, Math.max(0.45, raw));
-        const root = document.documentElement;
-        root.style.setProperty("--notch-opacity", opacity.toFixed(3));
-        if (opacity < 0.99) {
-            const blurPx = Math.round((1 - opacity) * 64 + 16);
-            root.style.setProperty("--notch-blur", `${blurPx}px`);
-            root.style.setProperty("--notch-saturate", "175%");
-        } else {
-            root.style.setProperty("--notch-blur", "0px");
-            root.style.setProperty("--notch-saturate", "100%");
-        }
-        set({ opacity });
+    setOpacity: (opacity) => {
+        const clamped = Math.min(1, Math.max(0.45, opacity));
+        document.documentElement.style.setProperty("--notch-opacity", clamped.toFixed(2));
+        document.documentElement.style.setProperty(
+            "--notch-blur",
+            clamped < 0.99 ? `${Math.round((1 - clamped) * 32)}px` : "0px",
+        );
+        set({ opacity: clamped });
     },
 }));

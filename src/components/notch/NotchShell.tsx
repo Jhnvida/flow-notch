@@ -2,7 +2,6 @@ import { useGSAP } from "@gsap/react";
 import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { PillId } from "../../stores/usePillsStore";
 import {
     EASE_MORPH,
     EASE_SNAP,
@@ -19,7 +18,7 @@ const HOVER_INTENT_MS = 130;
 const COLLAPSE_GRACE_MS = 300;
 
 export interface LogicalRect {
-    id: PillId;
+    id: string;
     x: number;
     y: number;
     width: number;
@@ -231,7 +230,7 @@ export function getNotchBoxDimensions(
 }
 
 interface NotchShellProps {
-    id: PillId;
+    id: string;
     anchor: AnchorPosition;
     visualAnchor?: AnchorPosition;
     earStart?: boolean;

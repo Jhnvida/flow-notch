@@ -162,6 +162,7 @@ pub fn window_set_anchor(
             .lock()
             .map_err(|_| "Falha ao atualizar âncora".to_string())?;
         guard.anchor = anchor;
+        guard.pills.media.anchor = anchor;
         guard.clone()
     };
 
@@ -170,15 +171,6 @@ pub fn window_set_anchor(
     }
 
     settings::save_settings(&app, &updated)?;
-
-    if let Some(main_win) = app.get_webview_window("main") {
-        let _ = windows::position_on_monitor(
-            &main_win,
-            updated.monitor_index,
-            updated.top_margin,
-            updated.anchor,
-        );
-    }
 
     let _ = app.emit("settings://changed", &updated);
     let _ = app.emit("window://anchor-changed", updated.anchor);

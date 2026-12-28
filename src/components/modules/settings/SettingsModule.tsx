@@ -2,7 +2,7 @@ import { useGSAP } from "@gsap/react";
 import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type PillId, type PillsSettings, usePillsStore } from "../../../stores/usePillsStore";
+import { usePillsStore } from "../../../stores/usePillsStore";
 import { animateSlidingIndicator } from "../../../styles/motion";
 import type { AnchorPosition } from "../../../types";
 import type { ShortcutStatus } from "../../../utils/shortcuts";
@@ -16,7 +16,6 @@ interface AppSettings {
     autostart: boolean;
     globalShortcut: string;
     anchor: AnchorPosition;
-    pills: PillsSettings;
     opacity: number;
 }
 
@@ -37,12 +36,6 @@ const THEME_OPTIONS: readonly { id: AppSettings["theme"]; label: string }[] = [
 const BOOL_OPTIONS: readonly { id: "off" | "on"; label: string }[] = [
     { id: "off", label: "Desligado" },
     { id: "on", label: "Ligado" },
-];
-
-const PILL_TOGGLES: readonly { id: PillId; label: string }[] = [
-    { id: "media", label: "Mídia" },
-    { id: "shelf", label: "Arquivos" },
-    { id: "focus", label: "Foco" },
 ];
 
 const MIN_OPACITY = 0.45;
@@ -201,7 +194,7 @@ function OpacityBar({
             data-no-window-drag
             role="slider"
             tabIndex={0}
-            aria-label="Opacidade das pílulas"
+            aria-label="Opacidade do notch"
             aria-valuemin={Math.round(MIN_OPACITY * 100)}
             aria-valuemax={100}
             aria-valuenow={displayPct}
@@ -279,20 +272,6 @@ export function SettingsModule() {
         });
     }, []);
 
-    const handleTogglePill = (id: PillId) => {
-        if (!settings) return;
-        const current = settings.pills[id];
-        const enabledCount = Object.values(settings.pills).filter((p) => p.enabled).length;
-        if (current.enabled && enabledCount <= 1) return;
-
-        persistPatch({
-            pills: {
-                ...settings.pills,
-                [id]: { ...current, enabled: !current.enabled },
-            },
-        });
-    };
-
     const handleCycleMonitor = () => {
         if (!settings || monitors.length <= 1) return;
         const nextIndex = (settings.monitorIndex + 1) % monitors.length;
@@ -316,7 +295,6 @@ export function SettingsModule() {
     }
 
     const keepVisibleFullscreen = !settings.autoHideFullscreen;
-    const enabledCount = Object.values(settings.pills).filter((p) => p.enabled).length;
 
     return (
         <div className="shelf-scroll flex h-full w-full flex-col gap-3 overflow-y-auto pr-0.5" data-no-window-drag>
@@ -333,42 +311,6 @@ export function SettingsModule() {
                     }}
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
-                        <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
-                            Pílulas ativas
-                        </span>
-                        <div
-                            className="grid h-6.5 w-[172px] shrink-0 grid-cols-3 items-center gap-0.5 rounded-[7px] p-0.5"
-                            style={{ background: "var(--settings-control)" }}
-                        >
-                            {PILL_TOGGLES.map((pill) => {
-                                const active = settings.pills[pill.id].enabled;
-                                const isLastActive = active && enabledCount <= 1;
-                                return (
-                                    <button
-                                        key={pill.id}
-                                        type="button"
-                                        disabled={isLastActive}
-                                        aria-pressed={active}
-                                        onClick={() => handleTogglePill(pill.id)}
-                                        className="flex h-5 w-full cursor-pointer items-center justify-center rounded-[5px] text-[11px] leading-none font-medium transition-[background-color,color,opacity,transform] outline-none enabled:active:scale-[0.95] disabled:cursor-default disabled:opacity-75"
-                                        style={{
-                                            background: active ? "var(--settings-control-active)" : "transparent",
-                                            color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                                            transitionDuration: "var(--dur-micro)",
-                                            transitionTimingFunction: "var(--ease-snap)",
-                                        }}
-                                    >
-                                        {pill.label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    <div
-                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--settings-border)" }}
-                    >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Tema
                         </span>
