@@ -1,13 +1,17 @@
 import { create } from "zustand";
 import { playFocusChime } from "../utils/sound";
 import { syncCompactSource } from "./syncCompactSource";
-import { useIslandStore } from "./useIslandStore";
 
 export type FocusPreset = 25 | 50;
 
 export type FocusPhase = "focus" | "break";
 
 export type FocusStatus = "idle" | "running" | "paused" | "completed";
+
+export interface FocusCompletionAlert {
+    id: number;
+    kind: "focus-done" | "break-done";
+}
 
 const TOTAL_CYCLES = 4;
 
@@ -37,6 +41,7 @@ interface FocusStore {
     remainingMs: number;
     endsAt: number | null;
     soundEnabled: boolean;
+    completionAlert: FocusCompletionAlert | null;
 
     setPreset: (preset: FocusPreset) => void;
     start: () => void;
@@ -46,6 +51,7 @@ interface FocusStore {
     startBreak: () => void;
     skipToNextFocus: () => void;
     toggleSound: () => void;
+    clearCompletionAlert: () => void;
     tick: () => void;
 }
 
@@ -61,6 +67,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     remainingMs: initialDurations.focusMs,
     endsAt: null,
     soundEnabled: true,
+    completionAlert: null,
 
     setPreset: (preset) => {
         const { focusMs } = getPresetDurationsMs(preset);
@@ -155,6 +162,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
 
     toggleSound: () => set((prev) => ({ soundEnabled: !prev.soundEnabled })),
 
+    clearCompletionAlert: () => set({ completionAlert: null }),
+
     tick: () => {
         const state = get();
         if (state.status !== "running" || state.endsAt === null) return;
@@ -167,17 +176,19 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             return;
         }
 
+        const kind = state.phase === "focus" ? "focus-done" : "break-done";
         if (state.soundEnabled) {
-            playFocusChime(state.phase === "focus" ? "focus-done" : "break-done");
+            playFocusChime(kind);
         }
 
-        useIslandStore.getState().expand("focus");
+        const alert: FocusCompletionAlert = { id: Date.now(), kind };
 
         if (state.phase === "focus") {
             set({
                 status: "completed",
                 remainingMs: 0,
                 endsAt: null,
+                completionAlert: alert,
             });
             syncCompactSource();
         } else {
@@ -190,6 +201,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 durationMs: focusMs,
                 remainingMs: focusMs,
                 endsAt: null,
+                completionAlert: alert,
             });
             syncCompactSource();
         }

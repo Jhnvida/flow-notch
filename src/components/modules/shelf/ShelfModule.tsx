@@ -3,6 +3,7 @@ import {
     ArrowDownToLine,
     ChevronLeft,
     ChevronRight,
+    ClipboardPaste,
     File,
     FileArchive,
     FileCode2,
@@ -11,6 +12,7 @@ import {
     Folder,
     Image,
     Music,
+    Type,
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,6 +43,8 @@ function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
             return <Film {...props} />;
         case "folder":
             return <Folder {...props} />;
+        case "text":
+            return <Type {...props} />;
         default:
             return <File {...props} />;
     }
@@ -54,6 +58,10 @@ export function ShelfModule() {
     const clear = useShelfStore((s) => s.clear);
     const startDragOut = useShelfStore((s) => s.startDragOut);
     const revealInExplorer = useShelfStore((s) => s.revealInExplorer);
+    const pasteFromClipboard = useShelfStore((s) => s.pasteFromClipboard);
+    const copyItemToClipboard = useShelfStore((s) => s.copyItemToClipboard);
+    const addTextSnippet = useShelfStore((s) => s.addTextSnippet);
+    const addImageBlob = useShelfStore((s) => s.addImageBlob);
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const dragOriginRef = useRef<{ x: number; y: number; paths: string[] } | null>(null);
@@ -175,15 +183,53 @@ export function ShelfModule() {
         window.addEventListener("mouseup", onUp);
     };
 
+    useEffect(() => {
+        const onPaste = (e: ClipboardEvent) => {
+            const dt = e.clipboardData;
+            if (!dt) return;
+            const imgItem = Array.from(dt.items).find((i) => i.type.startsWith("image/"));
+            if (imgItem) {
+                const file = imgItem.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    void addImageBlob(file);
+                    return;
+                }
+            }
+            const text = dt.getData("text/plain");
+            if (text.trim()) {
+                e.preventDefault();
+                addTextSnippet(text);
+            }
+        };
+        window.addEventListener("paste", onPaste);
+        return () => window.removeEventListener("paste", onPaste);
+    }, [addImageBlob, addTextSnippet]);
+
+    const fileItems = items.filter((i) => !i.source || i.source === "file");
+
     const statusText = (() => {
         if (notice) return notice;
-        if (items.length === 0) return "0 arquivos na bandeja";
-        if (items.length === 1) return "1 arquivo · arraste para outro app";
-        return `${items.length} arquivos · role ou arraste`;
+        if (items.length === 0) return "0 itens na bandeja";
+        if (items.length === 1) {
+            const only = items[0];
+            return only.source === "text" || only.source === "image"
+                ? "1 item · clique para copiar"
+                : "1 arquivo · arraste para outro app";
+        }
+        return `${items.length} itens · clique ou arraste`;
     })();
 
+    const handleCardClick = (item: ShelfItem) => {
+        if (item.source === "text" || item.source === "image") {
+            void copyItemToClipboard(item);
+        }
+    };
+
     const handleCardDoubleClick = (item: ShelfItem) => {
-        void revealInExplorer(item);
+        if (!item.source || item.source === "file") {
+            void revealInExplorer(item);
+        }
     };
 
     return (
@@ -214,7 +260,7 @@ export function ShelfModule() {
                                 color: isDragOver ? "var(--ink-primary)" : "var(--ink-secondary)",
                             }}
                         >
-                            {isDragOver ? "Solte para estacionar na bandeja" : "Arraste arquivos até aqui"}
+                            {isDragOver ? "Solte para estacionar na bandeja" : "Arraste arquivos ou cole texto/imagem"}
                         </p>
                     </div>
                 ) : (
@@ -225,61 +271,80 @@ export function ShelfModule() {
                             onScroll={syncScrollIndicators}
                             className="shelf-scroll flex h-full w-full items-center gap-2 overflow-x-auto"
                         >
-                            {items.map((item) => (
-                                <div
-                                    key={item.id}
-                                    data-shelf-card
-                                    data-no-window-drag
-                                    onMouseDown={(e) => armNativeDrag(e, [item.path])}
-                                    onDoubleClick={() => handleCardDoubleClick(item)}
-                                    title={`${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`}
-                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,border-color,transform] hover:bg-(--surface-elevated) active:scale-[0.98] active:cursor-grabbing"
-                                    style={{
-                                        background: "var(--surface-subtle)",
-                                        border: "1px solid var(--rim-base)",
-                                        transitionDuration: "var(--dur-micro)",
-                                        transitionTimingFunction: "var(--ease-snap)",
-                                    }}
-                                >
-                                    <FileKindIcon kind={item.kind} />
-
-                                    <div className="min-w-0 flex-1 pr-3">
-                                        <p
-                                            className="truncate text-[13px] leading-tight font-medium"
-                                            style={{ color: "var(--ink-primary)" }}
-                                        >
-                                            {item.name}
-                                        </p>
-                                        <p
-                                            className="mt-0.5 truncate tabular-nums text-[11px] leading-tight"
-                                            style={{ color: "var(--ink-tertiary)" }}
-                                        >
-                                            {item.sizeLabel}
-                                        </p>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        data-no-drag
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleRemoveItem(
-                                                item.id,
-                                                e.currentTarget.closest<HTMLElement>("[data-shelf-card]"),
-                                            );
-                                        }}
-                                        aria-label={`Remover ${item.name}`}
-                                        className="absolute top-0.5 right-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full opacity-0 scale-90 transition-[opacity,background-color,transform] outline-none group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 hover:bg-(--surface-hover) active:scale-[0.88]"
+                            {items.map((item) => {
+                                const isClipItem = item.source === "text" || item.source === "image";
+                                return (
+                                    <div
+                                        key={item.id}
+                                        data-shelf-card
+                                        data-no-window-drag
+                                        onMouseDown={isClipItem ? undefined : (e) => armNativeDrag(e, [item.path])}
+                                        onClick={() => handleCardClick(item)}
+                                        onDoubleClick={() => handleCardDoubleClick(item)}
+                                        title={
+                                            isClipItem
+                                                ? `${item.name} — Clique para copiar de volta`
+                                                : `${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`
+                                        }
+                                        className={`group relative flex h-13 min-w-36 max-w-44 shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,border-color,transform] hover:bg-(--surface-elevated) active:scale-[0.98] ${
+                                            isClipItem ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+                                        }`}
                                         style={{
-                                            color: "var(--ink-secondary)",
+                                            background: "var(--surface-subtle)",
+                                            border: "1px solid var(--rim-base)",
                                             transitionDuration: "var(--dur-micro)",
                                             transitionTimingFunction: "var(--ease-snap)",
                                         }}
                                     >
-                                        <X size={11} strokeWidth={1.8} />
-                                    </button>
-                                </div>
-                            ))}
+                                        {item.source === "image" && item.imageDataUrl ? (
+                                            <img
+                                                src={item.imageDataUrl}
+                                                alt={item.name}
+                                                className="h-8 w-8 shrink-0 rounded-[5px] object-cover"
+                                                style={{ border: "1px solid var(--rim-base)" }}
+                                            />
+                                        ) : (
+                                            <FileKindIcon kind={item.kind} />
+                                        )}
+
+                                        <div className="min-w-0 flex-1 pr-3">
+                                            <p
+                                                className="truncate text-[13px] leading-tight font-medium"
+                                                style={{ color: "var(--ink-primary)" }}
+                                            >
+                                                {item.name}
+                                            </p>
+                                            <p
+                                                className="mt-0.5 truncate tabular-nums text-[11px] leading-tight"
+                                                style={{ color: "var(--ink-tertiary)" }}
+                                            >
+                                                {item.sizeLabel}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            data-no-drag
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleRemoveItem(
+                                                    item.id,
+                                                    e.currentTarget.closest<HTMLElement>("[data-shelf-card]"),
+                                                );
+                                            }}
+                                            aria-label={`Remover ${item.name}`}
+                                            className="absolute top-0.5 right-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full opacity-0 scale-90 transition-[opacity,background-color,transform] outline-none group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 hover:bg-(--surface-hover) active:scale-[0.88]"
+                                            style={{
+                                                color: "var(--ink-secondary)",
+                                                transitionDuration: "var(--dur-micro)",
+                                                transitionTimingFunction: "var(--ease-snap)",
+                                            }}
+                                        >
+                                            <X size={11} strokeWidth={1.8} />
+                                        </button>
+                                    </div>
+                                );
+                            })}
                         </div>
 
                         <button
@@ -342,14 +407,30 @@ export function ShelfModule() {
                 </span>
 
                 <div className="flex shrink-0 items-center gap-2">
-                    {items.length > 1 && (
+                    <button
+                        type="button"
+                        onClick={() => void pasteFromClipboard()}
+                        title="Colar texto ou imagem da área de transferência (Ctrl+V)"
+                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] leading-none font-medium transition-[background-color,color,transform] outline-none hover:bg-(--surface-hover) active:scale-[0.96]"
+                        style={{
+                            background: "var(--surface-elevated)",
+                            color: "var(--ink-primary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
+                        }}
+                    >
+                        <ClipboardPaste size={13} strokeWidth={1.75} />
+                        Colar
+                    </button>
+
+                    {fileItems.length > 1 && (
                         <button
                             type="button"
                             data-no-window-drag
                             onMouseDown={(e) =>
                                 armNativeDrag(
                                     e,
-                                    items.map((i) => i.path),
+                                    fileItems.map((i) => i.path),
                                 )
                             }
                             title="Segure e arraste todos os arquivos para outro aplicativo"

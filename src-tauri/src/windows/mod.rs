@@ -132,6 +132,33 @@ pub fn apply_non_intrusive_styles(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 #[cfg(windows)]
+pub fn set_exclude_from_capture(window: &WebviewWindow, exclude: bool) -> tauri::Result<()> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+
+    let raw_hwnd = window.hwnd()?;
+    let hwnd = HWND(raw_hwnd.0);
+    let affinity = if exclude {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
+
+    unsafe {
+        let _ = SetWindowDisplayAffinity(hwnd, affinity);
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn set_exclude_from_capture(_window: &WebviewWindow, _exclude: bool) -> tauri::Result<()> {
+    Ok(())
+}
+
+#[cfg(windows)]
 pub fn set_keyboard_capture(window: &WebviewWindow, enabled: bool) -> tauri::Result<()> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{

@@ -17,6 +17,7 @@ interface AppSettings {
     globalShortcut: string;
     anchor: AnchorPosition;
     opacity: number;
+    hideFromCapture: boolean;
 }
 
 interface MonitorInfo {
@@ -390,6 +391,21 @@ export function SettingsModule() {
                             value={keepVisibleFullscreen ? "on" : "off"}
                             onChange={(v) => persistPatch({ autoHideFullscreen: v !== "on" })}
                             ariaLabel="Manter visível em tela cheia"
+                        />
+                    </div>
+
+                    <div
+                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
+                        style={{ borderColor: "var(--settings-border)" }}
+                    >
+                        <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
+                            Ocultar em capturas
+                        </span>
+                        <SegmentedControl
+                            options={BOOL_OPTIONS}
+                            value={settings.hideFromCapture ? "on" : "off"}
+                            onChange={(v) => persistPatch({ hideFromCapture: v === "on" })}
+                            ariaLabel="Ocultar em capturas de tela e gravações"
                         />
                     </div>
 

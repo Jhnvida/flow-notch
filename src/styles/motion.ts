@@ -6,9 +6,9 @@ import type { AnchorPosition } from "../types";
 gsap.registerPlugin(useGSAP, CustomEase);
 
 export const EASE_SNAP = CustomEase.create("flowSnap", "M0,0 C0.2,0.9 0.25,1 1,1");
-export const EASE_MORPH = CustomEase.create("flowMorph", "M0,0 C0.18,1.02 0.26,1 1,1");
-export const EASE_SETTLE = CustomEase.create("flowSettle", "M0,0 C0.12,0.96 0.22,1 1,1");
-export const EASE_EXIT = CustomEase.create("flowExit", "M0,0 C0.4,0 0.9,0.5 1,1");
+export const EASE_MORPH = CustomEase.create("flowMorph", "M0,0 C0.16,1.035 0.24,1 1,1");
+export const EASE_SETTLE = CustomEase.create("flowSettle", "M0,0 C0.12,0.97 0.2,1 1,1");
+export const EASE_EXIT = CustomEase.create("flowExit", "M0,0 C0.4,0 0.88,0.52 1,1");
 
 export const CSS_EASE = {
     snap: "var(--ease-snap)",
@@ -115,15 +115,15 @@ export function animateSlidingIndicator(
 
 export const ISLAND_MOTION = {
     shellExpand: {
-        duration: 0.26,
+        duration: 0.28,
         ease: EASE_MORPH,
     },
     shellCollapse: {
-        duration: 0.2,
+        duration: 0.22,
         ease: EASE_MORPH,
     },
     shellResize: {
-        duration: 0.22,
+        duration: 0.24,
         ease: EASE_MORPH,
     },
     layerHeaderIn: {

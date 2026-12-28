@@ -1,4 +1,7 @@
-use crate::media::{MediaCommand, MediaController, MediaState};
+use crate::media::{
+    MediaCommand, MediaController, MediaState,
+    volume::{self, VolumeState},
+};
 use crate::settings::{self, AppSettings, MonitorInfo, SettingsState};
 use crate::shelf::{self, ShelfItem};
 use crate::shortcuts::{self, ShortcutStatus, ShortcutValidationResult};
@@ -52,6 +55,25 @@ pub fn media_previous(media: State<'_, MediaController>) -> Result<(), String> {
 #[tauri::command]
 pub fn media_seek(position_secs: f64, media: State<'_, MediaController>) -> Result<(), String> {
     media.send(MediaCommand::Seek(position_secs))
+}
+
+#[tauri::command]
+pub fn audio_get_volume() -> Result<VolumeState, String> {
+    volume::get_master_volume()
+}
+
+#[tauri::command]
+pub fn audio_adjust_volume(
+    delta: f32,
+    media: State<'_, MediaController>,
+) -> Result<VolumeState, String> {
+    let snapshot = media.snapshot();
+    let app_id = if snapshot.has_session && !snapshot.source_app_id.is_empty() {
+        Some(snapshot.source_app_id.as_str())
+    } else {
+        None
+    };
+    volume::adjust_media_or_master_volume(app_id, delta)
 }
 
 #[tauri::command]
@@ -135,6 +157,7 @@ pub fn settings_update(
             normalized.top_margin,
             normalized.anchor,
         );
+        let _ = windows::set_exclude_from_capture(&main_win, normalized.hide_from_capture);
     }
 
     let effective_theme = settings::resolve_effective_theme(&normalized.theme);

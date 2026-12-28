@@ -18,6 +18,7 @@ export function getUnifiedNotchDimensions(
     isSettingsOpen: boolean,
     showMediaCompact: boolean,
     showFocusCompact: boolean,
+    transientWide = false,
 ): { width: number; height: number } {
     const vertical = isVerticalAnchor(anchor);
 
@@ -25,14 +26,14 @@ export function getUnifiedNotchDimensions(
         if (showMediaCompact && showFocusCompact) {
             return vertical ? { width: 32, height: 288 } : { width: 288, height: 32 };
         }
-        if (showMediaCompact) {
+        if (showMediaCompact || transientWide) {
             return vertical ? { width: 32, height: 240 } : { width: 240, height: 32 };
         }
         return vertical ? { width: 32, height: 116 } : { width: 116, height: 32 };
     }
 
     if (isSettingsOpen) {
-        return { width: 392, height: 348 };
+        return { width: 392, height: 384 };
     }
 
     return { width: 392, height: 168 };

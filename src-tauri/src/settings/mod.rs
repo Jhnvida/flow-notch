@@ -65,6 +65,8 @@ pub struct AppSettings {
     pub pills: PillsSettings,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
+    #[serde(default)]
+    pub hide_from_capture: bool,
 }
 
 impl Default for AppSettings {
@@ -79,6 +81,7 @@ impl Default for AppSettings {
             anchor: AnchorPosition::TopCenter,
             pills: PillsSettings::default(),
             opacity: 1.0,
+            hide_from_capture: false,
         }
     }
 }

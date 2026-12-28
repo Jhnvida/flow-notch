@@ -84,6 +84,12 @@ pub fn run() {
                 if let Err(err) = windows::apply_non_intrusive_styles(&main_window) {
                     eprintln!("Falha ao aplicar estilos Win32 não-intrusivos: {err}");
                 }
+                if let Err(err) = windows::set_exclude_from_capture(
+                    &main_window,
+                    loaded_settings.hide_from_capture,
+                ) {
+                    eprintln!("Falha ao aplicar afinidade de captura Win32: {err}");
+                }
 
                 let win_for_dpi = main_window.clone();
                 let settings_for_dpi = Arc::clone(&settings_for_fs);
@@ -124,6 +130,8 @@ pub fn run() {
             commands::media_next,
             commands::media_previous,
             commands::media_seek,
+            commands::audio_get_volume,
+            commands::audio_adjust_volume,
             commands::shelf_inspect_files,
             commands::shelf_validate_paths,
             commands::shelf_reveal_in_explorer,

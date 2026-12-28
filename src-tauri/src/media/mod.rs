@@ -1,4 +1,5 @@
 mod audio_meter;
+pub mod volume;
 
 use serde::Serialize;
 use std::sync::{
@@ -23,6 +24,8 @@ pub struct MediaState {
     pub can_previous: bool,
     pub thumbnail: Option<String>,
     pub last_updated_ms: u64,
+    #[serde(skip)]
+    pub source_app_id: String,
 }
 
 impl MediaState {
@@ -292,7 +295,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
                         if track_or_app_changed {
                             *track_key_cache = track_key;
-                            *app_id_cache = app_id;
+                            *app_id_cache = app_id.clone();
                             *thumb_cache = None;
                             *retries_left = 4;
                         }
@@ -376,6 +379,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             can_previous,
                             thumbnail: thumb_cache.clone(),
                             last_updated_ms: now_ms(),
+                            source_app_id: app_id_cache.clone(),
                         }
                     }
                 }

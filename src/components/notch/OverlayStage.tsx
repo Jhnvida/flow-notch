@@ -2,13 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
-import { FolderOpen, Music, Settings, Timer } from "lucide-react";
+import { Check, FolderOpen, Music, Settings, Timer, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatTimeMs, useFocusStore } from "../../stores/useFocusStore";
 import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
 import { getUnifiedNotchDimensions, isVerticalAnchor, type PillId, usePillsStore } from "../../stores/usePillsStore";
 import { useShelfStore } from "../../stores/useShelfStore";
-import { ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
+import { animateSlidingIndicator, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
 import { CircularProgress } from "../modules/focus/CircularProgress";
 import { CompactFocus } from "../modules/focus/CompactFocus";
@@ -29,6 +29,132 @@ const MODULE_META: Record<PillId, { label: string; icon: typeof Music }> = {
 };
 
 const MODULE_ORDER: readonly PillId[] = ["media", "shelf", "focus"];
+
+interface VolumeHudState {
+    level: number;
+    muted: boolean;
+}
+
+function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: VolumeHudState }) {
+    const pct = Math.round(volume.level * 100);
+    const VolumeIcon = volume.muted || pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
+
+    if (vertical) {
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-between gap-2 py-3">
+                <span
+                    className="tabular-nums text-[10px] leading-none font-medium"
+                    style={{
+                        color: "var(--ink-secondary)",
+                        writingMode: "vertical-rl",
+                        textOrientation: "mixed",
+                    }}
+                >
+                    {pct}%
+                </span>
+                <div
+                    className="relative flex w-1.5 flex-1 overflow-hidden rounded-full"
+                    style={{ background: "var(--settings-control)" }}
+                >
+                    <div
+                        className="absolute inset-x-0 bottom-0 h-full w-full rounded-full"
+                        style={{
+                            background: "var(--ink-primary)",
+                            opacity: volume.muted ? 0.35 : 0.9,
+                            transformOrigin: "bottom center",
+                            transform: `scaleY(${Math.max(0.04, volume.level).toFixed(4)})`,
+                            transition: "transform var(--dur-micro) var(--ease-snap)",
+                        }}
+                    />
+                </div>
+                <VolumeIcon
+                    size={13}
+                    strokeWidth={1.85}
+                    style={{
+                        color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)",
+                        transform: "rotate(90deg)",
+                    }}
+                />
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex h-full w-full items-center gap-2.5 px-3">
+            <VolumeIcon
+                size={13.5}
+                strokeWidth={1.85}
+                className="shrink-0"
+                style={{ color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)" }}
+            />
+            <div
+                className="relative h-1.5 flex-1 overflow-hidden rounded-full"
+                style={{ background: "var(--settings-control)" }}
+            >
+                <div
+                    className="absolute inset-y-0 left-0 h-full w-full rounded-full"
+                    style={{
+                        background: "var(--ink-primary)",
+                        opacity: volume.muted ? 0.35 : 0.9,
+                        transformOrigin: "left center",
+                        transform: `scaleX(${Math.max(0.04, volume.level).toFixed(4)})`,
+                        transition: "transform var(--dur-micro) var(--ease-snap)",
+                    }}
+                />
+            </div>
+            <span
+                className="w-7 shrink-0 text-right tabular-nums text-[11px] leading-none font-medium"
+                style={{ color: "var(--ink-secondary)" }}
+            >
+                {pct}%
+            </span>
+        </div>
+    );
+}
+
+function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus-done" | "break-done" }) {
+    const label = kind === "focus-done" ? "Foco concluído" : "Pausa concluída";
+
+    if (vertical) {
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 py-3">
+                <span
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                    style={{ background: "var(--ink-primary)", color: "var(--glass-bg)" }}
+                >
+                    <Check size={10} strokeWidth={2.6} />
+                </span>
+                <span
+                    className="truncate text-[11px] leading-none font-medium tracking-[-0.01em]"
+                    style={{
+                        color: "var(--ink-primary)",
+                        writingMode: "vertical-rl",
+                        textOrientation: "mixed",
+                    }}
+                >
+                    {label}
+                </span>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex h-full w-full items-center justify-center gap-2 px-3">
+            <span
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                style={{ background: "var(--ink-primary)", color: "var(--glass-bg)" }}
+            >
+                <Check size={10} strokeWidth={2.6} />
+            </span>
+            <span
+                className="truncate text-[12px] leading-none font-medium tracking-[-0.01em]"
+                style={{ color: "var(--ink-primary)" }}
+            >
+                {label}
+            </span>
+        </div>
+    );
+}
 
 function IdleNotchPill({ vertical, hasShelfItems }: { vertical: boolean; hasShelfItems: boolean }) {
     return (
@@ -246,6 +372,8 @@ export function OverlayStage() {
 
     const isFocusRunning = useFocusStore((s) => s.status === "running");
     const focusStatus = useFocusStore((s) => s.status);
+    const focusCompletionAlert = useFocusStore((s) => s.completionAlert);
+    const clearFocusCompletionAlert = useFocusStore((s) => s.clearCompletionAlert);
     const mediaHasSession = useMediaStore((s) => s.hasSession);
     const mediaThumbnail = useMediaStore((s) => s.thumbnail);
     const isShelfDragOver = useShelfStore((s) => s.isDragOver);
@@ -255,8 +383,17 @@ export function OverlayStage() {
     const trayMenuRectRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
     const externalOpenGraceUntilRef = useRef(0);
     const moduleContentRef = useRef<HTMLDivElement>(null);
+    const collapsedInnerRef = useRef<HTMLDivElement>(null);
+    const navIndicatorRef = useRef<HTMLSpanElement>(null);
+    const navIndicatorTlRef = useRef<gsap.core.Timeline | null>(null);
+    const navBtnRefs = useRef<Record<PillId, HTMLButtonElement | null>>({ media: null, shelf: null, focus: null });
+    const navInitRef = useRef(false);
     const prevViewKeyRef = useRef<string>(isSettingsOpen ? "settings" : activeModule);
-    const [shelfDropPulse, setShelfDropPulse] = useState(0);
+    const prevCollapsedModeRef = useRef<string>("idle");
+    const volumeHudTimerRef = useRef<number | null>(null);
+    const [notchPulse, setNotchPulse] = useState(0);
+    const [focusAlertHighlight, setFocusAlertHighlight] = useState(false);
+    const [volumeHud, setVolumeHud] = useState<VolumeHudState | null>(null);
     const [trayMenu, setTrayMenu] = useState<TrayMenuState | null>(null);
     const [hydrated, setHydrated] = useState(false);
     const [viewport, setViewport] = useState(() => ({
@@ -519,7 +656,7 @@ export function OverlayStage() {
                     useShelfStore.getState().setDragOver(false);
                     void useShelfStore.getState().addPaths(payload.paths);
                     usePillsStore.getState().openModule("shelf");
-                    setShelfDropPulse((n) => n + 1);
+                    setNotchPulse((n) => n + 1);
                 } else {
                     useShelfStore.getState().setDragOver(false);
                 }
@@ -563,29 +700,182 @@ export function OverlayStage() {
         usePillsStore.getState().openModule("shelf");
     }, []);
 
+    const handleHtmlDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
+        const types = Array.from(e.dataTransfer?.types ?? []);
+        if (types.includes("text/plain") || types.includes("text/uri-list")) {
+            e.preventDefault();
+        }
+    }, []);
+
+    const handleHtmlDrop = useCallback((e: React.DragEvent<HTMLElement>) => {
+        useShelfStore.getState().setDragOver(false);
+        const files = Array.from(e.dataTransfer?.files ?? []);
+        const imageFile = files.find((f) => f.type.startsWith("image/"));
+        if (imageFile) {
+            e.preventDefault();
+            void useShelfStore.getState().addImageBlob(imageFile);
+            usePillsStore.getState().openModule("shelf");
+            setNotchPulse((n) => n + 1);
+            return;
+        }
+        const text = e.dataTransfer?.getData("text/plain") ?? "";
+        if (text.trim()) {
+            e.preventDefault();
+            useShelfStore.getState().addTextSnippet(text);
+            usePillsStore.getState().openModule("shelf");
+            setNotchPulse((n) => n + 1);
+        }
+    }, []);
+
     const handleHtmlDragLeave = useCallback((e: React.DragEvent<HTMLElement>) => {
         if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
         useShelfStore.getState().setDragOver(false);
     }, []);
 
+    useEffect(() => {
+        if (!focusCompletionAlert) return;
+        setNotchPulse((n) => n + 1);
+        setFocusAlertHighlight(true);
+
+        const rimTimer = window.setTimeout(() => {
+            setFocusAlertHighlight(false);
+        }, 1600);
+
+        const alertTimer = window.setTimeout(() => {
+            clearFocusCompletionAlert();
+        }, 3500);
+
+        return () => {
+            window.clearTimeout(rimTimer);
+            window.clearTimeout(alertTimer);
+        };
+    }, [focusCompletionAlert, clearFocusCompletionAlert]);
+
+    useEffect(() => {
+        return () => {
+            if (volumeHudTimerRef.current !== null) {
+                window.clearTimeout(volumeHudTimerRef.current);
+            }
+        };
+    }, []);
+
+    const handleNotchWheel = useCallback(
+        (e: React.WheelEvent<HTMLElement>) => {
+            if (expanded && (isSettingsOpen || activeModule !== "media")) return;
+            if (Math.abs(e.deltaY) < 1) return;
+            e.preventDefault();
+
+            const delta = e.deltaY < 0 ? 0.04 : -0.04;
+            invoke<VolumeHudState>("audio_adjust_volume", { delta })
+                .then((next) => {
+                    setVolumeHud(next);
+                    if (volumeHudTimerRef.current !== null) {
+                        window.clearTimeout(volumeHudTimerRef.current);
+                    }
+                    volumeHudTimerRef.current = window.setTimeout(() => {
+                        setVolumeHud(null);
+                        volumeHudTimerRef.current = null;
+                    }, 1250);
+                })
+                .catch(() => {});
+        },
+        [expanded, isSettingsOpen, activeModule],
+    );
+
     const vertical = isVerticalAnchor(anchor);
     const hasActiveFocus = focusStatus !== "idle";
     const showMediaCompact = mediaHasSession;
     const showFocusCompact = hasActiveFocus;
+    const hasTransientHud = Boolean(volumeHud || focusCompletionAlert);
 
-    const collapsedDims = getUnifiedNotchDimensions(anchor, false, false, showMediaCompact, showFocusCompact);
-    const dims = getUnifiedNotchDimensions(anchor, expanded, isSettingsOpen, showMediaCompact, showFocusCompact);
+    const collapsedDims = getUnifiedNotchDimensions(
+        anchor,
+        false,
+        false,
+        showMediaCompact,
+        showFocusCompact,
+        hasTransientHud,
+    );
+    const dims = getUnifiedNotchDimensions(
+        anchor,
+        expanded,
+        isSettingsOpen,
+        showMediaCompact,
+        showFocusCompact,
+        hasTransientHud,
+    );
 
     const showMediaBackdrop =
-        Boolean(mediaThumbnail && mediaHasSession) && !isSettingsOpen && (!expanded || activeModule === "media");
+        Boolean(mediaThumbnail && mediaHasSession) &&
+        !isSettingsOpen &&
+        (!expanded || activeModule === "media") &&
+        !volumeHud &&
+        !focusCompletionAlert;
 
     const backdropLayout = getDirectionalBackdropLayout(anchor, theme);
+
+    const collapsedMode = volumeHud
+        ? "volume"
+        : focusCompletionAlert
+          ? "focus-alert"
+          : showMediaCompact && showFocusCompact
+            ? "duo"
+            : showMediaCompact
+              ? "media"
+              : showFocusCompact
+                ? "focus"
+                : "idle";
+
+    useEffect(() => {
+        const prev = prevCollapsedModeRef.current;
+        prevCollapsedModeRef.current = collapsedMode;
+        if (prev === collapsedMode || expanded || !collapsedInnerRef.current) return;
+
+        const reduced = prefersReducedMotion();
+        gsap.fromTo(
+            collapsedInnerRef.current,
+            { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
+            {
+                autoAlpha: 1,
+                scale: 1,
+                clearProps: "transform",
+                duration: motionDuration(0.14),
+                ease: ISLAND_MOTION.tabContent.ease,
+                overwrite: "auto",
+            },
+        );
+    }, [collapsedMode, expanded]);
+
+    useEffect(() => {
+        const showTabs = expanded && !isSettingsOpen && !(volumeHud && activeModule === "media");
+        if (!showTabs) {
+            navInitRef.current = false;
+            return;
+        }
+        const ind = navIndicatorRef.current;
+        const btn = navBtnRefs.current[activeModule];
+        if (!ind || !btn) return;
+
+        if (!navInitRef.current) {
+            gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, scaleX: 1, scaleY: 1, autoAlpha: 1 });
+            navInitRef.current = true;
+            return;
+        }
+        navIndicatorTlRef.current?.kill();
+        navIndicatorTlRef.current = animateSlidingIndicator(ind, btn.offsetLeft, btn.offsetWidth, 1);
+    }, [activeModule, expanded, isSettingsOpen, volumeHud]);
 
     if (!hydrated) {
         return <main className="relative h-full w-full overflow-hidden select-none" />;
     }
 
     const collapsedContent = (() => {
+        if (volumeHud) {
+            return <CompactVolumeHud vertical={vertical} volume={volumeHud} />;
+        }
+        if (focusCompletionAlert) {
+            return <CompactFocusAlert vertical={vertical} kind={focusCompletionAlert.kind} />;
+        }
         if (showMediaCompact && showFocusCompact) {
             return <CompactDuo vertical={vertical} anchor={anchor} />;
         }
@@ -599,6 +889,11 @@ export function OverlayStage() {
     })();
 
     const handleExpand = () => {
+        if (focusCompletionAlert) {
+            clearFocusCompletionAlert();
+            usePillsStore.getState().openModule("focus");
+            return;
+        }
         expandContextual(mediaHasSession, hasActiveFocus);
     };
 
@@ -606,7 +901,10 @@ export function OverlayStage() {
         <main
             className="relative h-full w-full overflow-hidden select-none"
             onDragEnter={handleHtmlDragEnter}
+            onDragOver={handleHtmlDragOver}
+            onDrop={handleHtmlDrop}
             onDragLeave={handleHtmlDragLeave}
+            onWheel={handleNotchWheel}
         >
             <NotchShell
                 id="notch"
@@ -617,8 +915,8 @@ export function OverlayStage() {
                 collapsedWidth={collapsedDims.width}
                 collapsedHeight={collapsedDims.height}
                 preventAutoCollapse={isRecordingShortcut}
-                highlightBorder={isShelfDragOver}
-                pulseKey={shelfDropPulse}
+                highlightBorder={isShelfDragOver || focusAlertHighlight}
+                pulseKey={notchPulse}
                 onExpand={handleExpand}
                 onCollapse={collapse}
                 onAnchorChange={handleAnchorChange}
@@ -653,7 +951,11 @@ export function OverlayStage() {
                         <div className="absolute inset-0" style={{ background: backdropLayout.scrim }} />
                     </div>
                 }
-                collapsedContent={collapsedContent}
+                collapsedContent={
+                    <div ref={collapsedInnerRef} className="h-full w-full">
+                        {collapsedContent}
+                    </div>
+                }
                 expandedContent={
                     <div className="flex h-full w-full flex-col">
                         <div data-layer="header" className="mb-2 flex h-6 shrink-0 items-center justify-between">
@@ -664,13 +966,65 @@ export function OverlayStage() {
                                 >
                                     Configurações
                                 </span>
+                            ) : volumeHud && activeModule === "media" ? (
+                                <div className="flex flex-1 items-center gap-2 pr-3">
+                                    {(() => {
+                                        const pct = Math.round(volumeHud.level * 100);
+                                        const VolumeIcon =
+                                            volumeHud.muted || pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
+                                        return (
+                                            <>
+                                                <VolumeIcon
+                                                    size={13}
+                                                    strokeWidth={1.85}
+                                                    className="shrink-0"
+                                                    style={{
+                                                        color: volumeHud.muted
+                                                            ? "var(--ink-tertiary)"
+                                                            : "var(--ink-primary)",
+                                                    }}
+                                                />
+                                                <div
+                                                    className="relative h-1.5 flex-1 overflow-hidden rounded-full"
+                                                    style={{ background: "var(--settings-control)" }}
+                                                >
+                                                    <div
+                                                        className="absolute inset-y-0 left-0 h-full w-full rounded-full"
+                                                        style={{
+                                                            background: "var(--ink-primary)",
+                                                            opacity: volumeHud.muted ? 0.35 : 0.9,
+                                                            transformOrigin: "left center",
+                                                            transform: `scaleX(${Math.max(0.04, volumeHud.level).toFixed(4)})`,
+                                                            transition: "transform var(--dur-micro) var(--ease-snap)",
+                                                        }}
+                                                    />
+                                                </div>
+                                                <span
+                                                    className="w-7 shrink-0 text-right tabular-nums text-[11px] leading-none font-medium"
+                                                    style={{ color: "var(--ink-secondary)" }}
+                                                >
+                                                    {pct}%
+                                                </span>
+                                            </>
+                                        );
+                                    })()}
+                                </div>
                             ) : (
                                 <div
                                     role="tablist"
                                     aria-label="Módulos do FlowNotch"
                                     data-no-window-drag
-                                    className="flex items-center gap-0.5"
+                                    className="relative flex items-center gap-0.5"
                                 >
+                                    <span
+                                        ref={navIndicatorRef}
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute top-0 bottom-0 left-0 rounded-[6px]"
+                                        style={{
+                                            background: "var(--surface-elevated)",
+                                            willChange: "transform, width",
+                                        }}
+                                    />
                                     {MODULE_ORDER.map((id) => {
                                         const meta = MODULE_META[id];
                                         const Icon = meta.icon;
@@ -684,15 +1038,17 @@ export function OverlayStage() {
                                         return (
                                             <button
                                                 key={id}
+                                                ref={(el) => {
+                                                    navBtnRefs.current[id] = el;
+                                                }}
                                                 type="button"
                                                 role="tab"
                                                 aria-selected={isActive}
                                                 aria-label={meta.label}
                                                 title={meta.label}
                                                 onClick={() => setActiveModule(id)}
-                                                className="relative flex h-6 w-7 cursor-pointer items-center justify-center rounded-[6px] transition-[background-color,color,transform] outline-none hover:bg-(--surface-hover) active:scale-[0.93]"
+                                                className="relative z-10 flex h-6 w-7 cursor-pointer items-center justify-center rounded-[6px] transition-[color,transform] outline-none hover:text-(--ink-primary) active:scale-[0.93]"
                                                 style={{
-                                                    background: isActive ? "var(--surface-elevated)" : "transparent",
                                                     color: isActive ? "var(--ink-primary)" : "var(--ink-tertiary)",
                                                     transitionDuration: "var(--dur-micro)",
                                                     transitionTimingFunction: "var(--ease-snap)",

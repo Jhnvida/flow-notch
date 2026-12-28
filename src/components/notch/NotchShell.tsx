@@ -365,7 +365,7 @@ export function NotchShell({
         const m = buildNotchMetrics(currentAnchor, w, h, r, dragging, eStart, eEnd);
         wrapper.style.width = `${m.boxW}px`;
         wrapper.style.height = `${m.boxH}px`;
-        wrapper.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        wrapper.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
         body.style.width = `${m.boxW}px`;
         body.style.height = `${m.boxH}px`;
 
