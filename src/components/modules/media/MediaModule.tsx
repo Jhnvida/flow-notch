@@ -1,9 +1,12 @@
 import gsap from "gsap";
-import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
 import { EASE_MORPH, EASE_SETTLE, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { Button } from "../../ui/Button";
 import { CrossfadeImage } from "../../ui/CrossfadeImage";
+import { EmptyState } from "../../ui/EmptyState";
+import { Slider } from "../../ui/Slider";
 
 const SEEK_STEP_SECS = 5;
 
@@ -25,13 +28,12 @@ export function MediaModule() {
     const previous = useMediaStore((s) => s.previous);
     const seek = useMediaStore((s) => s.seek);
 
-    const trackRef = useRef<HTMLDivElement>(null);
     const playIconRef = useRef<HTMLSpanElement>(null);
     const metaRef = useRef<HTMLDivElement>(null);
     const playInitRef = useRef(false);
     const prevTrackKeyRef = useRef(`${title}::${artist}`);
     const [displayPos, setDisplayPos] = useState(positionSecs);
-    const [isDragging, setIsDragging] = useState(false);
+    const [isScrubbing, setIsScrubbing] = useState(false);
 
     useEffect(() => {
         if (!playInitRef.current) {
@@ -77,13 +79,13 @@ export function MediaModule() {
     }, [title, artist, hasSession]);
 
     useEffect(() => {
-        if (!isDragging) {
+        if (!isScrubbing) {
             setDisplayPos(positionSecs);
         }
-    }, [positionSecs, lastUpdatedMs, isDragging]);
+    }, [positionSecs, lastUpdatedMs, isScrubbing]);
 
     useEffect(() => {
-        if (!hasSession || !isPlaying || isDragging || durationSecs <= 0) return;
+        if (!hasSession || !isPlaying || isScrubbing || durationSecs <= 0) return;
 
         const id = window.setInterval(() => {
             const elapsed = Math.max(0, (Date.now() - lastUpdatedMs) / 1000);
@@ -91,86 +93,58 @@ export function MediaModule() {
         }, 500);
 
         return () => window.clearInterval(id);
-    }, [hasSession, isPlaying, isDragging, positionSecs, durationSecs, lastUpdatedMs]);
+    }, [hasSession, isPlaying, isScrubbing, positionSecs, durationSecs, lastUpdatedMs]);
 
-    const seekable = hasSession && canSeek && durationSecs > 0;
-    const progressRatio = durationSecs > 0 ? Math.min(1, Math.max(0, displayPos / durationSecs)) : 0;
-    const progressPct = progressRatio * 100;
+    if (!hasSession) {
+        return (
+            <div data-layer="body" className="flex h-full w-full items-center">
+                <EmptyState
+                    icon={<Music size={15} strokeWidth={1.75} />}
+                    title="Nenhuma mídia ativa"
+                    description="Reproduza áudio ou vídeo no Windows"
+                />
+            </div>
+        );
+    }
 
-    const computeSeekSecs = (clientX: number): number => {
-        const el = trackRef.current;
-        if (!el || durationSecs <= 0) return 0;
-        const rect = el.getBoundingClientRect();
-        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-        return ratio * durationSecs;
-    };
-
-    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!seekable) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setIsDragging(true);
-        setDisplayPos(computeSeekSecs(e.clientX));
-    };
-
-    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDragging) return;
-        setDisplayPos(computeSeekSecs(e.clientX));
-    };
-
-    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!isDragging) return;
-        const target = computeSeekSecs(e.clientX);
-        setIsDragging(false);
-        setDisplayPos(target);
-        seek(target);
-    };
-
-    const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (!seekable) return;
-        let target: number | null = null;
-
-        if (e.key === "ArrowLeft") {
-            target = Math.max(0, displayPos - SEEK_STEP_SECS);
-        } else if (e.key === "ArrowRight") {
-            target = Math.min(durationSecs, displayPos + SEEK_STEP_SECS);
-        } else if (e.key === "Home") {
-            target = 0;
-        } else if (e.key === "End") {
-            target = durationSecs;
-        }
-
-        if (target !== null) {
-            e.preventDefault();
-            e.stopPropagation();
-            setDisplayPos(target);
-            seek(target);
-        }
-    };
+    const seekable = canSeek && durationSecs > 0;
 
     return (
-        <div className="flex h-full w-full flex-col justify-between gap-3">
+        <div className="flex h-full w-full flex-col justify-between gap-2.5">
             <div data-layer="body" className="flex min-h-0 flex-1 items-center gap-3.5">
-                {hasSession && thumbnail && (
+                {thumbnail ? (
                     <CrossfadeImage
                         src={thumbnail}
                         alt={title}
                         className="h-13 w-13 shrink-0 rounded-[10px]"
                         style={{
-                            border: "1px solid var(--rim-base)",
+                            border: "1px solid var(--border-subtle)",
                             background: "var(--surface-card)",
                         }}
                     />
+                ) : (
+                    <div
+                        aria-hidden="true"
+                        className="flex h-13 w-13 shrink-0 items-center justify-center rounded-[10px]"
+                        style={{
+                            border: "1px solid var(--border-subtle)",
+                            background: "var(--surface-card)",
+                            color: "var(--ink-tertiary)",
+                        }}
+                    >
+                        <Music size={18} strokeWidth={1.65} />
+                    </div>
                 )}
 
                 <div ref={metaRef} className="flex min-w-0 flex-1 flex-col justify-center">
                     <p
-                        className="truncate text-[15px] leading-snug font-semibold tracking-[-0.015em]"
+                        className="font-display truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
                         style={{ color: "var(--ink-primary)" }}
                     >
-                        {hasSession ? title : "Nenhuma mídia ativa"}
+                        {title}
                     </p>
                     <p className="mt-0.5 truncate text-[13px] leading-snug" style={{ color: "var(--ink-secondary)" }}>
-                        {hasSession ? artist || "Reproduzindo no Windows" : "Reproduza áudio ou vídeo no Windows"}
+                        {artist || "Reproduzindo no Windows"}
                     </p>
                 </div>
             </div>
@@ -184,62 +158,24 @@ export function MediaModule() {
                         {formatSeconds(displayPos)}
                     </span>
 
-                    <div
-                        ref={trackRef}
-                        data-no-window-drag
-                        role="slider"
-                        tabIndex={seekable ? 0 : -1}
-                        aria-label="Progresso da mídia"
-                        aria-valuemin={0}
-                        aria-valuemax={Math.round(durationSecs)}
-                        aria-valuenow={Math.round(displayPos)}
-                        aria-valuetext={`${formatSeconds(displayPos)} de ${formatSeconds(durationSecs)}`}
-                        onPointerDown={handlePointerDown}
-                        onPointerMove={handlePointerMove}
-                        onPointerUp={handlePointerUp}
-                        onKeyDown={handleSliderKeyDown}
-                        className="group flex h-4 flex-1 items-center rounded-full"
-                        style={{
-                            cursor: seekable ? "pointer" : "default",
+                    <Slider
+                        value={displayPos}
+                        min={0}
+                        max={durationSecs > 0 ? durationSecs : 1}
+                        step={SEEK_STEP_SECS}
+                        disabled={!seekable}
+                        ariaLabel="Progresso da mídia"
+                        ariaValueText={`${formatSeconds(displayPos)} de ${formatSeconds(durationSecs)}`}
+                        onChange={(val) => {
+                            setIsScrubbing(true);
+                            setDisplayPos(val);
                         }}
-                    >
-                        <div
-                            className="relative h-1 w-full rounded-full transition-[height] group-hover:h-1.5"
-                            style={{
-                                background: "var(--surface-control)",
-                                transitionDuration: "var(--dur-fast)",
-                                transitionTimingFunction: "var(--ease-snap)",
-                            }}
-                        >
-                            <div
-                                className="h-full w-full rounded-full"
-                                style={{
-                                    background: "var(--ink-primary)",
-                                    transformOrigin: "left center",
-                                    transform: `scaleX(${progressRatio.toFixed(4)})`,
-                                    transition: isDragging ? "none" : "transform 300ms var(--ease-settle)",
-                                    willChange: "transform",
-                                }}
-                            />
-                            {seekable && (
-                                <span
-                                    aria-hidden="true"
-                                    className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
-                                        isDragging
-                                            ? "scale-115"
-                                            : "scale-75 group-hover:scale-105 group-focus-visible:scale-105"
-                                    }`}
-                                    style={{
-                                        left: `${progressPct}%`,
-                                        background: "var(--ink-primary)",
-                                        boxShadow: "0 1px 4px rgba(0, 0, 0, 0.45)",
-                                        transitionDuration: "var(--dur-fast)",
-                                        transitionTimingFunction: "var(--ease-snap)",
-                                    }}
-                                />
-                            )}
-                        </div>
-                    </div>
+                        onCommit={(val) => {
+                            setIsScrubbing(false);
+                            setDisplayPos(val);
+                            seek(val);
+                        }}
+                    />
 
                     <span
                         className="w-8 shrink-0 text-right tabular-nums text-[11px] leading-none"
@@ -250,33 +186,21 @@ export function MediaModule() {
                 </div>
 
                 <div className="flex h-8 w-full items-center justify-center gap-3">
-                    <button
-                        type="button"
-                        disabled={!hasSession || !canPrevious}
+                    <Button
+                        variant="icon"
+                        size="md"
+                        disabled={!canPrevious}
                         onClick={previous}
                         aria-label="Faixa anterior"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-35"
-                        style={{
-                            color: "var(--ink-secondary)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
                     >
                         <SkipBack size={15} strokeWidth={1.75} />
-                    </button>
+                    </Button>
 
-                    <button
-                        type="button"
-                        disabled={!hasSession}
+                    <Button
+                        variant="icon-primary"
+                        size="md"
                         onClick={playPause}
                         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-35"
-                        style={{
-                            background: "var(--btn-primary-bg)",
-                            color: "var(--btn-primary-fg)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
                     >
                         <span ref={playIconRef} className="inline-flex items-center justify-center">
                             {isPlaying ? (
@@ -285,22 +209,11 @@ export function MediaModule() {
                                 <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
                             )}
                         </span>
-                    </button>
+                    </Button>
 
-                    <button
-                        type="button"
-                        disabled={!hasSession || !canNext}
-                        onClick={next}
-                        aria-label="Próxima faixa"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-35"
-                        style={{
-                            color: "var(--ink-secondary)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
-                    >
+                    <Button variant="icon" size="md" disabled={!canNext} onClick={next} aria-label="Próxima faixa">
                         <SkipForward size={15} strokeWidth={1.75} />
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>

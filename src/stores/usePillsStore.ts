@@ -1,18 +1,13 @@
 import { create } from "zustand";
 import type { AnchorPosition, GlassTheme } from "../types";
 
-export type PillId = "media" | "shelf" | "focus" | "agent";
+export type PillId = "media" | "shelf" | "focus";
 
 export function isVerticalAnchor(anchor: AnchorPosition): boolean {
     return anchor === "center-left" || anchor === "center-right";
 }
 
-export function resolveContextualModule(
-    hasActiveMedia: boolean,
-    hasActiveFocus: boolean,
-    hasActiveAgent = false,
-): PillId {
-    if (hasActiveAgent && !hasActiveMedia && !hasActiveFocus) return "agent";
+export function resolveContextualModule(hasActiveMedia: boolean, hasActiveFocus: boolean): PillId {
     if (hasActiveFocus && !hasActiveMedia) return "focus";
     return "media";
 }
@@ -25,9 +20,6 @@ export function getUnifiedNotchDimensions(
     showFocusCompact: boolean,
     transientWide = false,
     viewportH = 900,
-    activeModule: PillId = "media",
-    agentSessionCount = 0,
-    agentGroupCount = 0,
 ): { width: number; height: number } {
     const vertical = isVerticalAnchor(anchor);
 
@@ -45,12 +37,6 @@ export function getUnifiedNotchDimensions(
         return { width: 408, height: Math.min(404, Math.max(296, viewportH - 48)) };
     }
 
-    if (activeModule === "agent" && agentSessionCount > 1) {
-        const dynamicHeight = 128 + agentGroupCount * 24 + agentSessionCount * 48;
-        const maxH = Math.min(360, Math.max(220, viewportH - 48));
-        return { width: 408, height: Math.min(maxH, Math.max(188, dynamicHeight)) };
-    }
-
     return { width: 408, height: 188 };
 }
 
@@ -65,10 +51,10 @@ interface PillsStore {
 
     setAnchor: (anchor: AnchorPosition) => void;
     setActiveModule: (id: PillId) => void;
-    expandContextual: (hasActiveMedia: boolean, hasActiveFocus: boolean, hasActiveAgent?: boolean) => void;
+    expandContextual: (hasActiveMedia: boolean, hasActiveFocus: boolean) => void;
     openModule: (id: PillId) => void;
     collapse: () => void;
-    toggleExpanded: (hasActiveMedia: boolean, hasActiveFocus: boolean, hasActiveAgent?: boolean) => void;
+    toggleExpanded: (hasActiveMedia: boolean, hasActiveFocus: boolean) => void;
     openSettings: () => void;
     closeSettings: () => void;
     toggleSettings: () => void;
@@ -84,7 +70,7 @@ export const usePillsStore = create<PillsStore>((set) => ({
     isSettingsOpen: false,
     isRecordingShortcut: false,
     theme: "smoked",
-    opacity: 1,
+    opacity: 0.82,
 
     setAnchor: (anchor) => set({ anchor }),
 
@@ -95,12 +81,12 @@ export const usePillsStore = create<PillsStore>((set) => ({
             isRecordingShortcut: false,
         }),
 
-    expandContextual: (hasActiveMedia, hasActiveFocus, hasActiveAgent = false) =>
+    expandContextual: (hasActiveMedia, hasActiveFocus) =>
         set((prev) => {
             if (prev.expanded) return prev;
             return {
                 expanded: true,
-                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus, hasActiveAgent),
+                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus),
             };
         }),
 
@@ -119,7 +105,7 @@ export const usePillsStore = create<PillsStore>((set) => ({
             isRecordingShortcut: false,
         }),
 
-    toggleExpanded: (hasActiveMedia, hasActiveFocus, hasActiveAgent = false) =>
+    toggleExpanded: (hasActiveMedia, hasActiveFocus) =>
         set((prev) => {
             if (prev.expanded) {
                 return {
@@ -130,7 +116,7 @@ export const usePillsStore = create<PillsStore>((set) => ({
             }
             return {
                 expanded: true,
-                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus, hasActiveAgent),
+                activeModule: resolveContextualModule(hasActiveMedia, hasActiveFocus),
                 isSettingsOpen: false,
             };
         }),

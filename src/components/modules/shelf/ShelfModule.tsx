@@ -277,7 +277,7 @@ export function ShelfModule() {
             <div data-layer="body" className="relative min-h-0 flex-1 w-full">
                 {items.length === 0 ? (
                     <div
-                        className="flex h-full w-full items-center justify-center rounded-[12px] transition-[background-color,border-color]"
+                        className="flex h-full w-full items-center justify-center rounded-[10px] transition-[background-color,border-color]"
                         style={{
                             background: "var(--surface-card)",
                             border: "1px dashed var(--border-subtle)",
@@ -320,7 +320,7 @@ export function ShelfModule() {
                                                 ? `${item.name} — Clique para copiar de volta`
                                                 : `${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`
                                         }
-                                        className={`group relative flex h-15 min-w-40 max-w-48 shrink-0 items-center gap-3 rounded-[12px] px-3 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
+                                        className={`glass-card group relative flex h-15 min-w-40 max-w-48 shrink-0 items-center gap-3 rounded-[10px] px-3 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
                                             isClipItem ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
                                         }`}
                                         style={{

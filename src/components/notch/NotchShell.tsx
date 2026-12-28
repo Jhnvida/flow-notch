@@ -411,7 +411,7 @@ export function NotchShell({
                     {
                         autoAlpha: 0,
                         scale: reduced ? 1 : 0.96,
-                        duration: motionDuration(0.075),
+                        duration: motionDuration(0.13),
                         ease: ISLAND_MOTION.layersOut.ease,
                     },
                     0,
@@ -593,10 +593,10 @@ export function NotchShell({
                     {
                         autoAlpha: 1,
                         scale: 1,
-                        duration: motionDuration(0.16),
+                        duration: motionDuration(0.24),
                         ease: ISLAND_MOTION.layerBodyIn.ease,
                     },
-                    reduced ? 0 : 0.055,
+                    reduced ? 0 : 0.12,
                 );
             } else {
                 const dur = motionDuration(ISLAND_MOTION.shellResize.duration);
@@ -808,7 +808,7 @@ export function NotchShell({
                         <div
                             ref={expandedLayerRef}
                             aria-hidden={!expanded}
-                            className="absolute inset-0 z-10 p-4"
+                            className="absolute inset-0 z-10 p-3.5"
                             style={{
                                 pointerEvents: expanded ? "auto" : "none",
                             }}
@@ -826,12 +826,19 @@ export function NotchShell({
                     viewBox={`0 0 ${targetMetrics.boxW} ${targetMetrics.boxH}`}
                     className="pointer-events-none absolute inset-0 z-20"
                 >
+                    <defs>
+                        <linearGradient id="notch-glass-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor="var(--glass-rim-start)" />
+                            <stop offset="48%" stopColor="var(--glass-rim-mid)" />
+                            <stop offset="100%" stopColor="var(--glass-rim-end)" />
+                        </linearGradient>
+                    </defs>
                     <path
                         ref={rimPathRef}
                         d={targetMetrics.pathD}
                         fill="none"
-                        stroke={highlightBorder ? "var(--rim-top)" : "var(--rim-base)"}
-                        strokeWidth={1.25}
+                        stroke={highlightBorder ? "var(--rim-top)" : "url(#notch-glass-rim)"}
+                        strokeWidth={expanded ? 1.35 : 1.15}
                         style={{ transition: "stroke var(--dur-fast) var(--ease-snap)" }}
                     />
                 </svg>

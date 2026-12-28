@@ -62,8 +62,9 @@ export function animateSlidingIndicator(
     targetWidth: number,
     autoAlpha = 1,
 ): gsap.core.Timeline {
+    const reduced = prefersReducedMotion();
     const dur = motionDuration(ISLAND_MOTION.tabIndicator.duration);
-    return gsap.timeline({ defaults: { overwrite: "auto" } }).to(
+    const tl = gsap.timeline({ defaults: { overwrite: "auto" } }).to(
         indicator,
         {
             x: targetX,
@@ -74,56 +75,80 @@ export function animateSlidingIndicator(
         },
         0,
     );
+
+    if (!reduced) {
+        tl.to(
+            indicator,
+            {
+                scaleX: 1.045,
+                scaleY: 0.93,
+                duration: dur * 0.42,
+                ease: EASE_SNAP,
+            },
+            0,
+        ).to(
+            indicator,
+            {
+                scaleX: 1,
+                scaleY: 1,
+                duration: dur * 0.65,
+                ease: EASE_MORPH,
+            },
+            dur * 0.38,
+        );
+    }
+
+    return tl;
 }
 
 export const ISLAND_MOTION = {
     shellExpand: {
-        duration: 0.26,
+        duration: 0.42,
         ease: EASE_MORPH,
     },
     shellCollapse: {
-        duration: 0.21,
+        duration: 0.36,
         ease: EASE_MORPH,
     },
     shellResize: {
-        duration: 0.22,
+        duration: 0.34,
         ease: EASE_MORPH,
     },
     layerHeaderIn: {
-        duration: 0.16,
-        at: 0.03,
+        duration: 0.24,
+        at: 0.07,
         ease: EASE_SETTLE,
     },
     layerBodyIn: {
-        duration: 0.2,
-        at: 0.06,
+        duration: 0.28,
+        at: 0.11,
         ease: EASE_SETTLE,
     },
     layerFooterIn: {
-        duration: 0.19,
-        at: 0.085,
+        duration: 0.26,
+        at: 0.145,
         ease: EASE_SETTLE,
     },
     layersOut: {
-        duration: 0.08,
+        duration: 0.15,
         ease: EASE_EXIT,
     },
     tabIndicator: {
-        duration: 0.17,
+        duration: 0.26,
         ease: EASE_SETTLE,
     },
     tabContent: {
-        duration: 0.16,
+        duration: 0.24,
         ease: EASE_SETTLE,
     },
     dragLift: {
         scale: 1.02,
-        duration: 0.13,
+        duration: 0.18,
         ease: EASE_SNAP,
     },
     landingSquash: {
         scale: 0.986,
-        downDuration: 0.06,
-        upDuration: 0.15,
+        downDuration: 0.08,
+        upDuration: 0.2,
     },
 } as const;

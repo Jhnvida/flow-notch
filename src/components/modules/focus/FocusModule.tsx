@@ -207,7 +207,7 @@ export function FocusModule() {
                     <span
                         ref={presetIndicatorRef}
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full"
+                        className="glass-pill pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-full"
                         style={{
                             background: "var(--surface-control-active)",
                             willChange: "transform, width",
@@ -250,9 +250,10 @@ export function FocusModule() {
                         onClick={handleResetOrSkip}
                         aria-label={status === "completed" ? "Pular pausa" : "Reiniciar ciclo"}
                         title={status === "completed" ? "Pular pausa" : "Reiniciar"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.93] disabled:opacity-40"
+                        className="glass-pill flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.93] disabled:opacity-40"
                         style={{
                             background: "var(--surface-control)",
+                            border: "1px solid var(--border-subtle)",
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",

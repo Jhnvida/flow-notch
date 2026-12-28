@@ -1,58 +1,102 @@
 :root,
 [data-theme="smoked"] {
-    --notch-fill: rgba(0, 0, 0, var(--notch-opacity, 1));
+    --notch-opacity: 0.8;
+    --notch-blur: 24px;
+    --notch-saturate: 165%;
 
-    --surface-card: #121214;
-    --surface-control: #1c1c1f;
-    --surface-control-hover: #26262a;
-    --surface-control-active: #323236;
-    --border-subtle: #222226;
+    --notch-fill: rgba(10, 11, 15, var(--notch-opacity));
+    --notch-glass-top: rgba(30, 32, 40, calc(var(--notch-opacity) * 0.96));
+    --notch-glass-mid: rgba(14, 15, 20, calc(var(--notch-opacity) * 0.98));
+    --notch-glass-bottom: rgba(7, 8, 11, var(--notch-opacity));
 
-    --rim-top: rgba(255, 255, 255, 0.24);
-    --rim-base: rgba(255, 255, 255, 0.07);
-    --rim-subtle: rgba(255, 255, 255, 0.07);
-    --rim-focus: rgba(255, 255, 255, 0.55);
+    --glass-sheen: radial-gradient(
+        115% 75% at 50% -12%,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.045) 42%,
+        transparent 74%
+    );
+    --glass-rim-start: rgba(255, 255, 255, 0.38);
+    --glass-rim-mid: rgba(255, 255, 255, 0.14);
+    --glass-rim-end: rgba(255, 255, 255, 0.06);
+    --glass-inner-rim: rgba(255, 255, 255, 0.09);
+    --glass-control-highlight: rgba(255, 255, 255, 0.15);
+
+    --surface-card: rgba(255, 255, 255, 0.065);
+    --surface-control: rgba(255, 255, 255, 0.095);
+    --surface-control-hover: rgba(255, 255, 255, 0.155);
+    --surface-control-active: rgba(255, 255, 255, 0.21);
+    --border-subtle: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.2);
+
+    --rim-top: rgba(255, 255, 255, 0.42);
+    --rim-specular: rgba(255, 255, 255, 0.24);
+    --rim-base: rgba(255, 255, 255, 0.14);
+    --rim-subtle: rgba(255, 255, 255, 0.09);
+    --rim-focus: rgba(244, 244, 246, 0.68);
 
     --ink-primary: #f5f5f7;
-    --ink-secondary: #aeaeb2;
-    --ink-tertiary: #8e8e93;
+    --ink-secondary: #b4b4be;
+    --ink-tertiary: #8d8d98;
 
-    --btn-primary-bg: #ffffff;
-    --btn-primary-fg: #000000;
-    --btn-primary-hover: #e8e8ed;
+    --btn-primary-bg: rgba(246, 246, 249, 0.94);
+    --btn-primary-fg: #09090c;
+    --btn-primary-hover: #ffffff;
 
-    --accent-destructive: #ff453a;
-    --accent-destructive-soft: rgba(255, 69, 58, 0.14);
+    --accent-destructive: #e05252;
+    --accent-destructive-soft: rgba(224, 82, 82, 0.16);
 
-    --notch-drop-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
+    --notch-drop-shadow: 0 14px 34px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.34);
+    --menu-shadow: 0 16px 36px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.26);
 }
 
 [data-theme="crystal"] {
-    --notch-fill: rgba(245, 245, 247, var(--notch-opacity, 1));
+    --notch-opacity: 0.8;
+    --notch-blur: 24px;
+    --notch-saturate: 175%;
 
-    --surface-card: #eaeaef;
-    --surface-control: #e0e0e6;
-    --surface-control-hover: #d5d5dc;
-    --surface-control-active: #ffffff;
-    --border-subtle: #d8d8df;
+    --notch-fill: rgba(244, 245, 248, var(--notch-opacity));
+    --notch-glass-top: rgba(255, 255, 255, calc(var(--notch-opacity) * 0.98));
+    --notch-glass-mid: rgba(244, 245, 248, calc(var(--notch-opacity) * 0.94));
+    --notch-glass-bottom: rgba(235, 236, 241, var(--notch-opacity));
 
-    --rim-top: rgba(0, 0, 0, 0.22);
-    --rim-base: rgba(0, 0, 0, 0.09);
-    --rim-subtle: rgba(0, 0, 0, 0.07);
-    --rim-focus: rgba(0, 0, 0, 0.45);
+    --glass-sheen: radial-gradient(
+        115% 75% at 50% -12%,
+        rgba(255, 255, 255, 0.82) 0%,
+        rgba(255, 255, 255, 0.28) 44%,
+        transparent 74%
+    );
+    --glass-rim-start: rgba(255, 255, 255, 0.92);
+    --glass-rim-mid: rgba(18, 18, 24, 0.14);
+    --glass-rim-end: rgba(18, 18, 24, 0.18);
+    --glass-inner-rim: rgba(255, 255, 255, 0.68);
+    --glass-control-highlight: rgba(255, 255, 255, 0.78);
 
-    --ink-primary: #1d1d1f;
-    --ink-secondary: #48484a;
-    --ink-tertiary: #636366;
+    --surface-card: rgba(255, 255, 255, 0.52);
+    --surface-control: rgba(18, 18, 24, 0.065);
+    --surface-control-hover: rgba(18, 18, 24, 0.11);
+    --surface-control-active: rgba(255, 255, 255, 0.86);
+    --border-subtle: rgba(18, 18, 24, 0.1);
+    --border-strong: rgba(18, 18, 24, 0.18);
 
-    --btn-primary-bg: #1d1d1f;
-    --btn-primary-fg: #ffffff;
+    --rim-top: rgba(18, 18, 24, 0.28);
+    --rim-specular: rgba(18, 18, 24, 0.16);
+    --rim-base: rgba(18, 18, 24, 0.11);
+    --rim-subtle: rgba(18, 18, 24, 0.08);
+    --rim-focus: rgba(20, 20, 24, 0.5);
+
+    --ink-primary: #141418;
+    --ink-secondary: #484852;
+    --ink-tertiary: #646470;
+
+    --btn-primary-bg: rgba(20, 20, 24, 0.92);
+    --btn-primary-fg: #f6f6f8;
     --btn-primary-hover: #000000;
 
-    --accent-destructive: #d70015;
-    --accent-destructive-soft: rgba(215, 0, 21, 0.1);
+    --accent-destructive: #c43131;
+    --accent-destructive-soft: rgba(196, 49, 49, 0.11);
 
-    --notch-drop-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+    --notch-drop-shadow: 0 12px 28px rgba(12, 12, 18, 0.16), 0 2px 6px rgba(12, 12, 18, 0.08);
+    --menu-shadow: 0 14px 30px rgba(12, 12, 18, 0.16), 0 2px 6px rgba(12, 12, 18, 0.08);
 }
 
 @property --ring-deg {
@@ -62,7 +106,15 @@
 }
 
 :root {
+    --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 9999px;
 
     --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
     --ease-morph: cubic-bezier(0.18, 1.02, 0.26, 1);
@@ -79,10 +131,44 @@
     font-variant-numeric: tabular-nums;
 }
 
+.font-display {
+    font-family: var(--font-display);
+}
+
+.font-mono-keycap {
+    font-family: var(--font-mono);
+}
+
 .notch-surface {
-    background: var(--notch-fill);
-    backdrop-filter: blur(var(--notch-blur, 0px)) saturate(var(--notch-saturate, 100%));
-    -webkit-backdrop-filter: blur(var(--notch-blur, 0px)) saturate(var(--notch-saturate, 100%));
+    background: linear-gradient(
+        180deg,
+        var(--notch-glass-top) 0%,
+        var(--notch-glass-mid) 46%,
+        var(--notch-glass-bottom) 100%
+    );
+    backdrop-filter: blur(var(--notch-blur, 24px)) saturate(var(--notch-saturate, 165%));
+    -webkit-backdrop-filter: blur(var(--notch-blur, 24px)) saturate(var(--notch-saturate, 165%));
+}
+
+.notch-surface::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: var(--glass-sheen);
+}
+
+.glass-pill {
+    box-shadow: inset 0 1px 0 var(--glass-control-highlight);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-card {
+    box-shadow: inset 0 1px 0 var(--glass-inner-rim);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
 }
 
 .liquid-glass-morph {
@@ -135,25 +221,41 @@ button:focus-visible,
 
 @media (prefers-reduced-transparency: reduce) {
     :root,
-    [data-theme="smoked"],
+    [data-theme="smoked"] {
+        --notch-opacity: 1 !important;
+        --notch-blur: 0px !important;
+        --glass-sheen: none;
+        --surface-card: #131316;
+        --surface-control: #1c1c20;
+        --surface-control-hover: #26262b;
+        --surface-control-active: #323238;
+        --border-subtle: #232328;
+    }
+
     [data-theme="crystal"] {
         --notch-opacity: 1 !important;
         --notch-blur: 0px !important;
+        --glass-sheen: none;
+        --surface-card: #ebebef;
+        --surface-control: #e1e1e7;
+        --surface-control-hover: #d6d6de;
+        --surface-control-active: #ffffff;
+        --border-subtle: #d6d6de;
     }
 }
 
 @media (prefers-contrast: more) {
     :root,
     [data-theme="smoked"] {
-        --rim-base: rgba(255, 255, 255, 0.24);
-        --border-subtle: #3a3a40;
-        --ink-tertiary: #aeaeb2;
+        --rim-base: rgba(255, 255, 255, 0.28);
+        --border-subtle: rgba(255, 255, 255, 0.24);
+        --ink-tertiary: #b4b4be;
     }
 
     [data-theme="crystal"] {
-        --rim-base: rgba(0, 0, 0, 0.24);
-        --border-subtle: #aeaeb6;
-        --ink-tertiary: #48484a;
+        --rim-base: rgba(18, 18, 24, 0.28);
+        --border-subtle: rgba(18, 18, 24, 0.24);
+        --ink-tertiary: #484852;
     }
 }
 

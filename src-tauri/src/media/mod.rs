@@ -135,6 +135,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
         let mut cached_track_key = String::new();
         let mut cached_app_id = String::new();
         let mut cached_thumbnail: Option<String> = None;
+        let mut stale_thumbnail: Option<String> = None;
+        let mut stale_polls: u8 = 0;
         let mut thumb_retries_left: u8 = 0;
 
         let pick_best_session =
@@ -251,6 +253,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                 track_key_cache: &mut String,
                                 app_id_cache: &mut String,
                                 thumb_cache: &mut Option<String>,
+                                stale_thumb_cache: &mut Option<String>,
+                                stale_poll_count: &mut u8,
                                 retries_left: &mut u8,
                                 reload_thumbnail: bool,
                                 force_emit: bool| {
@@ -259,6 +263,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     track_key_cache.clear();
                     app_id_cache.clear();
                     *thumb_cache = None;
+                    *stale_thumb_cache = None;
+                    *stale_poll_count = 0;
                     *retries_left = 0;
                     MediaState::default()
                 }
@@ -286,6 +292,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                         track_key_cache.clear();
                         app_id_cache.clear();
                         *thumb_cache = None;
+                        *stale_thumb_cache = None;
+                        *stale_poll_count = 0;
                         *retries_left = 0;
                         MediaState::default()
                     } else {
@@ -294,10 +302,12 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             track_key != *track_key_cache || app_id != *app_id_cache;
 
                         if track_or_app_changed {
+                            *stale_thumb_cache = thumb_cache.clone();
+                            *stale_poll_count = 0;
                             *track_key_cache = track_key;
                             *app_id_cache = app_id.clone();
                             *thumb_cache = None;
-                            *retries_left = 4;
+                            *retries_left = 10;
                         }
 
                         let should_read_thumb = track_or_app_changed
@@ -311,10 +321,26 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                 .and_then(|p| p.Thumbnail().ok())
                                 .and_then(|t| read_thumbnail(&t));
 
-                            if fresh_thumb.is_some() {
-                                *thumb_cache = fresh_thumb;
-                            } else if track_or_app_changed {
-                                *thumb_cache = None;
+                            match fresh_thumb {
+                                Some(ref fresh)
+                                    if stale_thumb_cache.as_deref() == Some(fresh.as_str()) =>
+                                {
+                                    *stale_poll_count = stale_poll_count.saturating_add(1);
+                                    if *stale_poll_count >= 3 {
+                                        *thumb_cache = fresh_thumb;
+                                    }
+                                }
+                                Some(fresh) => {
+                                    *thumb_cache = Some(fresh);
+                                    *stale_thumb_cache = None;
+                                    *stale_poll_count = 0;
+                                    *retries_left = 0;
+                                }
+                                None => {
+                                    if track_or_app_changed {
+                                        *thumb_cache = None;
+                                    }
+                                }
                             }
 
                             if !track_or_app_changed && *retries_left > 0 {
@@ -410,6 +436,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
             &mut cached_track_key,
             &mut cached_app_id,
             &mut cached_thumbnail,
+            &mut stale_thumbnail,
+            &mut stale_polls,
             &mut thumb_retries_left,
             true,
             true,
@@ -446,7 +474,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                     track_key_cache.clear();
                                     app_id_cache.clear();
                                     *thumb_cache = None;
-                                    *retries = 4;
+                                    *retries = 10;
                                 }
 
                                 *sess = next_sess;
@@ -527,6 +555,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             &mut cached_track_key,
                             &mut cached_app_id,
                             &mut cached_thumbnail,
+                            &mut stale_thumbnail,
+                            &mut stale_polls,
                             &mut thumb_retries_left,
                             reload_thumb,
                             force_emit,
@@ -541,12 +571,31 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                         .map(|s| s.to_string())
                         .unwrap_or_default();
 
-                    if best_app != cached_app_id {
+                    let current_is_playing = current_session
+                        .as_ref()
+                        .and_then(|s| s.GetPlaybackInfo().ok())
+                        .and_then(|i| i.PlaybackStatus().ok())
+                        .map(|st| {
+                            st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                        })
+                        .unwrap_or(false);
+                    let best_is_playing = best
+                        .as_ref()
+                        .and_then(|s| s.GetPlaybackInfo().ok())
+                        .and_then(|i| i.PlaybackStatus().ok())
+                        .map(|st| {
+                            st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                        })
+                        .unwrap_or(false);
+
+                    if best_app != cached_app_id || (!current_is_playing && best_is_playing) {
                         current_session = attach_session(&manager, &tx_for_events);
                         cached_track_key.clear();
                         cached_app_id.clear();
+                        stale_thumbnail = cached_thumbnail.clone();
+                        stale_polls = 0;
                         cached_thumbnail = None;
-                        thumb_retries_left = 4;
+                        thumb_retries_left = 10;
                     }
 
                     if current_session.is_some() {
@@ -556,6 +605,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             &mut cached_track_key,
                             &mut cached_app_id,
                             &mut cached_thumbnail,
+                            &mut stale_thumbnail,
+                            &mut stale_polls,
                             &mut thumb_retries_left,
                             should_reload,
                             false,

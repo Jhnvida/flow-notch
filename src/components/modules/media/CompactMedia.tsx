@@ -1,11 +1,8 @@
 import { useMediaStore } from "../../../stores/useMediaStore";
-import type { AnchorPosition } from "../../../types";
 import { CrossfadeImage } from "../../ui/CrossfadeImage";
-import { CompactProgressBar } from "./CompactProgressBar";
 
 interface CompactMediaProps {
     vertical?: boolean;
-    anchor: AnchorPosition;
 }
 
 export function buildWaveformBars(levels: [number, number, number, number]): number[] {
@@ -73,7 +70,7 @@ export function MediaWaveform({
     );
 }
 
-export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
+export function CompactMedia({ vertical = false }: CompactMediaProps) {
     const title = useMediaStore((s) => s.title);
     const thumbnail = useMediaStore((s) => s.thumbnail);
     const isPlaying = useMediaStore((s) => s.isPlaying);
@@ -104,7 +101,6 @@ export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
                     </span>
                 </div>
                 <MediaWaveform levels={audioLevels} isPlaying={isPlaying} vertical />
-                <CompactProgressBar vertical anchor={anchor} />
             </div>
         );
     }
@@ -121,7 +117,6 @@ export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
                 </span>
             </div>
             <MediaWaveform levels={audioLevels} isPlaying={isPlaying} />
-            <CompactProgressBar anchor={anchor} />
         </div>
     );
 }

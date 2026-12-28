@@ -131,7 +131,7 @@ function SegmentedControl<T extends string>({
             <span
                 ref={indicatorRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[5px]"
+                className="glass-pill pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[5px]"
                 style={{
                     background: "var(--surface-control-active)",
                     willChange: "transform, width",
@@ -355,7 +355,7 @@ export function SettingsModule() {
                 </h3>
 
                 <div
-                    className="flex flex-col rounded-[10px]"
+                    className="glass-card flex flex-col rounded-[10px]"
                     style={{
                         background: "var(--surface-card)",
                         border: "1px solid var(--border-subtle)",
@@ -426,7 +426,7 @@ export function SettingsModule() {
                 </h3>
 
                 <div
-                    className="flex flex-col rounded-[10px]"
+                    className="glass-card flex flex-col rounded-[10px]"
                     style={{
                         background: "var(--surface-card)",
                         border: "1px solid var(--border-subtle)",

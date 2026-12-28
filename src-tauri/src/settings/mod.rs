@@ -49,7 +49,7 @@ impl Default for PillsSettings {
 }
 
 fn default_opacity() -> f64 {
-    1.0
+    0.82
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -80,7 +80,7 @@ impl Default for AppSettings {
             global_shortcut: "Alt+Shift+N".to_string(),
             anchor: AnchorPosition::TopCenter,
             pills: PillsSettings::default(),
-            opacity: 1.0,
+            opacity: 0.82,
             hide_from_capture: false,
         }
     }

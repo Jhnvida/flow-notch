@@ -102,14 +102,13 @@ export function TrayContextMenu({ rect, onOpenSettings, onClose }: TrayContextMe
             aria-label="Menu do FlowNotch"
             data-no-window-drag
             onKeyDown={handleMenuKeyDown}
-            className="fixed z-60 flex flex-col rounded-[10px] p-1"
+            className="notch-surface fixed z-60 flex flex-col overflow-hidden rounded-[12px] p-1"
             style={{
                 left: rect.x,
                 top: rect.y,
                 width: rect.width,
-                background: "var(--surface-card)",
-                border: "1px solid var(--border-subtle)",
-                boxShadow: "0 14px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.22)",
+                border: "1px solid var(--border-strong)",
+                boxShadow: "var(--menu-shadow), inset 0 1px 0 var(--glass-control-highlight)",
                 transformOrigin: "bottom center",
             }}
         >
