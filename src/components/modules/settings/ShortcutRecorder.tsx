@@ -1,6 +1,5 @@
-import { Rotate01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
+import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePillsStore } from "../../../stores/usePillsStore";
 import {
@@ -217,7 +216,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                         transitionTimingFunction: "var(--ease-snap)",
                     }}
                 >
-                    <HugeiconsIcon icon={Rotate01Icon} size={13} strokeWidth={1.8} />
+                    <RotateCcw size={12} strokeWidth={1.8} />
                 </button>
             )}
         </div>

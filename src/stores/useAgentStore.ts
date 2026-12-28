@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { playFocusChime } from "../utils/sound";
 
 export type AgentActivityState = "thinking" | "working" | "waiting" | "done";
 
@@ -52,12 +51,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             const prev = prevMap.get(sess.id);
             const wasActive = prev && (prev.state === "thinking" || prev.state === "working");
             if (wasActive && (sess.state === "done" || sess.state === "waiting")) {
-                playFocusChime("focus-done");
+                const label = sess.project || sess.agent;
                 nextAlert = {
                     id: Date.now(),
                     agent: sess.agent,
                     kind: sess.state,
-                    detail: sess.state === "waiting" ? `${sess.agent} aguarda aprovação` : `${sess.agent} concluiu`,
+                    detail: sess.state === "waiting" ? `${label} aguarda aprovação` : `${label} concluiu`,
                 };
                 break;
             }

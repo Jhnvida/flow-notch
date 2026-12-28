@@ -1,6 +1,5 @@
-import { MusicNote03Icon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import gsap from "gsap";
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
 import { EASE_MORPH, EASE_SETTLE, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
@@ -149,47 +148,35 @@ export function MediaModule() {
     };
 
     return (
-        <div className="flex h-full w-full flex-col justify-between gap-1.5">
-            <div data-layer="body" className="flex min-h-0 flex-1 items-center gap-3">
-                {hasSession && thumbnail ? (
+        <div className="flex h-full w-full flex-col justify-between gap-3">
+            <div data-layer="body" className="flex min-h-0 flex-1 items-center gap-3.5">
+                {hasSession && thumbnail && (
                     <CrossfadeImage
                         src={thumbnail}
                         alt={title}
-                        className="h-14 w-14 shrink-0 rounded-[10px]"
+                        className="h-13 w-13 shrink-0 rounded-[10px]"
                         style={{
                             border: "1px solid var(--rim-base)",
                             background: "var(--surface-card)",
                         }}
                     />
-                ) : (
-                    <div
-                        aria-hidden="true"
-                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[10px]"
-                        style={{
-                            background: "var(--surface-card)",
-                            border: "1px solid var(--border-subtle)",
-                            color: "var(--ink-tertiary)",
-                        }}
-                    >
-                        <HugeiconsIcon icon={MusicNote03Icon} size={20} strokeWidth={1.7} />
-                    </div>
                 )}
 
                 <div ref={metaRef} className="flex min-w-0 flex-1 flex-col justify-center">
                     <p
-                        className="truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
+                        className="truncate text-[15px] leading-snug font-semibold tracking-[-0.015em]"
                         style={{ color: "var(--ink-primary)" }}
                     >
                         {hasSession ? title : "Nenhuma mídia ativa"}
                     </p>
                     <p className="mt-0.5 truncate text-[13px] leading-snug" style={{ color: "var(--ink-secondary)" }}>
-                        {hasSession ? artist || "Reproduzindo no Windows" : "Reproduza áudio no Windows"}
+                        {hasSession ? artist || "Reproduzindo no Windows" : "Reproduza áudio ou vídeo no Windows"}
                     </p>
                 </div>
             </div>
 
-            <div data-layer="footer" className="flex w-full shrink-0 flex-col gap-1">
-                <div className="flex h-4 w-full items-center gap-2">
+            <div data-layer="footer" className="flex w-full shrink-0 flex-col gap-2">
+                <div className="flex h-4 w-full items-center gap-2.5">
                     <span
                         className="w-8 shrink-0 tabular-nums text-[11px] leading-none"
                         style={{ color: "var(--ink-tertiary)" }}
@@ -262,20 +249,20 @@ export function MediaModule() {
                     </span>
                 </div>
 
-                <div className="flex h-8 w-full items-center justify-center gap-2">
+                <div className="flex h-8 w-full items-center justify-center gap-3">
                     <button
                         type="button"
                         disabled={!hasSession || !canPrevious}
                         onClick={previous}
                         aria-label="Faixa anterior"
-                        className="flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-35"
                         style={{
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <HugeiconsIcon icon={PreviousIcon} size={15} strokeWidth={1.8} />
+                        <SkipBack size={15} strokeWidth={1.75} />
                     </button>
 
                     <button
@@ -283,7 +270,7 @@ export function MediaModule() {
                         disabled={!hasSession}
                         onClick={playPause}
                         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
-                        className="flex h-8 w-10 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-35"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",
@@ -293,15 +280,9 @@ export function MediaModule() {
                     >
                         <span ref={playIconRef} className="inline-flex items-center justify-center">
                             {isPlaying ? (
-                                <HugeiconsIcon icon={PauseIcon} size={14} strokeWidth={2.2} fill="currentColor" />
+                                <Pause size={14} strokeWidth={2.2} fill="currentColor" />
                             ) : (
-                                <HugeiconsIcon
-                                    icon={PlayIcon}
-                                    size={14}
-                                    strokeWidth={2}
-                                    className="translate-x-[0.5px]"
-                                    fill="currentColor"
-                                />
+                                <Play size={14} strokeWidth={2} className="translate-x-[0.5px]" fill="currentColor" />
                             )}
                         </span>
                     </button>
@@ -311,14 +292,14 @@ export function MediaModule() {
                         disabled={!hasSession || !canNext}
                         onClick={next}
                         aria-label="Próxima faixa"
-                        className="flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.92] disabled:opacity-35"
                         style={{
                             color: "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <HugeiconsIcon icon={NextIcon} size={15} strokeWidth={1.8} />
+                        <SkipForward size={15} strokeWidth={1.75} />
                     </button>
                 </div>
             </div>

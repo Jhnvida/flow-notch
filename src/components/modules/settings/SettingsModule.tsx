@@ -34,13 +34,46 @@ const THEME_OPTIONS: readonly { id: AppSettings["theme"]; label: string }[] = [
     { id: "system", label: "Sistema" },
 ];
 
-const BOOL_OPTIONS: readonly { id: "off" | "on"; label: string }[] = [
-    { id: "off", label: "Desligado" },
-    { id: "on", label: "Ligado" },
-];
-
 const MIN_OPACITY = 0.45;
 const MAX_OPACITY = 1.0;
+
+function ToggleSwitch({
+    checked,
+    onChange,
+    ariaLabel,
+}: {
+    checked: boolean;
+    onChange: (next: boolean) => void;
+    ariaLabel: string;
+}) {
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={ariaLabel}
+            data-no-window-drag
+            onClick={() => onChange(!checked)}
+            className="relative flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-[background-color,transform] outline-none active:scale-[0.95]"
+            style={{
+                background: checked ? "var(--btn-primary-bg)" : "var(--surface-control)",
+                transitionDuration: "var(--dur-fast)",
+                transitionTimingFunction: "var(--ease-snap)",
+            }}
+        >
+            <span
+                aria-hidden="true"
+                className="h-4 w-4 rounded-full transition-transform"
+                style={{
+                    background: checked ? "var(--btn-primary-fg)" : "var(--ink-secondary)",
+                    transform: checked ? "translateX(16px)" : "translateX(0px)",
+                    transitionDuration: "var(--dur-fast)",
+                    transitionTimingFunction: "var(--ease-snap)",
+                }}
+            />
+        </button>
+    );
+}
 
 function SegmentedControl<T extends string>({
     options,
@@ -328,7 +361,7 @@ export function SettingsModule() {
                         border: "1px solid var(--border-subtle)",
                     }}
                 >
-                    <div className="flex h-9 items-center justify-between gap-2 px-3">
+                    <div className="flex h-10 items-center justify-between gap-2 px-3.5">
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Tema
                         </span>
@@ -341,7 +374,7 @@ export function SettingsModule() {
                     </div>
 
                     <div
-                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
+                        className="flex h-10 items-center justify-between gap-2 border-t px-3.5"
                         style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
@@ -358,7 +391,7 @@ export function SettingsModule() {
                     </div>
 
                     <div
-                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
+                        className="flex h-10 items-center justify-between gap-2 border-t px-3.5"
                         style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
@@ -399,50 +432,47 @@ export function SettingsModule() {
                         border: "1px solid var(--border-subtle)",
                     }}
                 >
-                    <div className="flex h-9 items-center justify-between gap-2 px-3">
+                    <div className="flex h-10 items-center justify-between gap-2 px-3.5">
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Visível em tela cheia
                         </span>
-                        <SegmentedControl
-                            options={BOOL_OPTIONS}
-                            value={keepVisibleFullscreen ? "on" : "off"}
-                            onChange={(v) => persistPatch({ autoHideFullscreen: v !== "on" })}
+                        <ToggleSwitch
+                            checked={keepVisibleFullscreen}
+                            onChange={(v) => persistPatch({ autoHideFullscreen: !v })}
                             ariaLabel="Manter visível em tela cheia"
                         />
                     </div>
 
                     <div
-                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
+                        className="flex h-10 items-center justify-between gap-2 border-t px-3.5"
                         style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Ocultar em capturas
                         </span>
-                        <SegmentedControl
-                            options={BOOL_OPTIONS}
-                            value={settings.hideFromCapture ? "on" : "off"}
-                            onChange={(v) => persistPatch({ hideFromCapture: v === "on" })}
+                        <ToggleSwitch
+                            checked={settings.hideFromCapture}
+                            onChange={(v) => persistPatch({ hideFromCapture: v })}
                             ariaLabel="Ocultar em capturas de tela e gravações"
                         />
                     </div>
 
                     <div
-                        className="flex h-9 items-center justify-between gap-2 border-t px-3"
+                        className="flex h-10 items-center justify-between gap-2 border-t px-3.5"
                         style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Iniciar com o Windows
                         </span>
-                        <SegmentedControl
-                            options={BOOL_OPTIONS}
-                            value={settings.autostart ? "on" : "off"}
-                            onChange={(v) => persistPatch({ autostart: v === "on" })}
+                        <ToggleSwitch
+                            checked={settings.autostart}
+                            onChange={(v) => persistPatch({ autostart: v })}
                             ariaLabel="Iniciar com o Windows"
                         />
                     </div>
 
                     <div
-                        className="flex min-h-9 flex-col justify-center gap-1 border-t px-3 py-1.5"
+                        className="flex min-h-10 flex-col justify-center gap-1 border-t px-3.5 py-1.5"
                         style={{ borderColor: "var(--border-subtle)" }}
                     >
                         <div className="flex items-center justify-between gap-2">

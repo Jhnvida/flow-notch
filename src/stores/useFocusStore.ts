@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { playFocusChime } from "../utils/sound";
 
 export type FocusPreset = 25 | 50;
 
@@ -39,7 +38,6 @@ interface FocusStore {
     durationMs: number;
     remainingMs: number;
     endsAt: number | null;
-    soundEnabled: boolean;
     completionAlert: FocusCompletionAlert | null;
 
     setPreset: (preset: FocusPreset) => void;
@@ -49,7 +47,6 @@ interface FocusStore {
     reset: () => void;
     startBreak: () => void;
     skipToNextFocus: () => void;
-    toggleSound: () => void;
     clearCompletionAlert: () => void;
     tick: () => void;
 }
@@ -65,7 +62,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     durationMs: initialDurations.focusMs,
     remainingMs: initialDurations.focusMs,
     endsAt: null,
-    soundEnabled: true,
     completionAlert: null,
 
     setPreset: (preset) => {
@@ -154,8 +150,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
         });
     },
 
-    toggleSound: () => set((prev) => ({ soundEnabled: !prev.soundEnabled })),
-
     clearCompletionAlert: () => set({ completionAlert: null }),
 
     tick: () => {
@@ -171,10 +165,6 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
         }
 
         const kind = state.phase === "focus" ? "focus-done" : "break-done";
-        if (state.soundEnabled) {
-            playFocusChime(kind);
-        }
-
         const alert: FocusCompletionAlert = { id: Date.now(), kind };
 
         if (state.phase === "focus") {

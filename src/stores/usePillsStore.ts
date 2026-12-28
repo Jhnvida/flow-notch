@@ -24,13 +24,15 @@ export function getUnifiedNotchDimensions(
     showMediaCompact: boolean,
     showFocusCompact: boolean,
     transientWide = false,
-    activeModule: PillId = "media",
     viewportH = 900,
+    activeModule: PillId = "media",
+    agentSessionCount = 0,
+    agentGroupCount = 0,
 ): { width: number; height: number } {
     const vertical = isVerticalAnchor(anchor);
 
     if (!expanded) {
-        if (showMediaCompact && showFocusCompact) {
+        if (showMediaCompact && showFocusCompact && !transientWide) {
             return vertical ? { width: 32, height: 288 } : { width: 288, height: 32 };
         }
         if (showMediaCompact || transientWide) {
@@ -40,14 +42,16 @@ export function getUnifiedNotchDimensions(
     }
 
     if (isSettingsOpen) {
-        return { width: 392, height: Math.min(384, Math.max(280, viewportH - 48)) };
+        return { width: 408, height: Math.min(404, Math.max(296, viewportH - 48)) };
     }
 
-    if (activeModule === "media") {
-        return { width: 392, height: 176 };
+    if (activeModule === "agent" && agentSessionCount > 1) {
+        const dynamicHeight = 128 + agentGroupCount * 24 + agentSessionCount * 48;
+        const maxH = Math.min(360, Math.max(220, viewportH - 48));
+        return { width: 408, height: Math.min(maxH, Math.max(188, dynamicHeight)) };
     }
 
-    return { width: 392, height: 168 };
+    return { width: 408, height: 188 };
 }
 
 interface PillsStore {

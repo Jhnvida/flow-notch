@@ -1,19 +1,8 @@
-import {
-    Folder02Icon,
-    MusicNote03Icon,
-    Settings01Icon,
-    SparklesIcon,
-    Tick02Icon,
-    Timer02Icon,
-    VolumeHighIcon,
-    VolumeLowIcon,
-    VolumeMute02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
+import { FolderOpen, Music, Settings, Sparkles, Timer, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type AgentSession, type AgentStatePayload, useAgentStore } from "../../stores/useAgentStore";
 import { formatTimeMs, useFocusStore } from "../../stores/useFocusStore";
@@ -26,7 +15,7 @@ import { AgentModule } from "../modules/agent/AgentModule";
 import { CircularProgress } from "../modules/focus/CircularProgress";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
-import { CompactMedia } from "../modules/media/CompactMedia";
+import { CompactMedia, MediaWaveform } from "../modules/media/CompactMedia";
 import { CompactProgressBar } from "../modules/media/CompactProgressBar";
 import { MediaModule } from "../modules/media/MediaModule";
 import { SettingsModule } from "../modules/settings/SettingsModule";
@@ -35,11 +24,11 @@ import { CrossfadeImage } from "../ui/CrossfadeImage";
 import { type LogicalRect, NotchShell } from "./NotchShell";
 import { computeTrayMenuRect, TrayContextMenu, type TrayMenuState } from "./TrayContextMenu";
 
-const MODULE_META: Record<PillId, { label: string; icon: IconSvgElement }> = {
-    media: { label: "Mídia", icon: MusicNote03Icon },
-    shelf: { label: "Arquivos", icon: Folder02Icon },
-    focus: { label: "Foco", icon: Timer02Icon },
-    agent: { label: "IA", icon: SparklesIcon },
+const MODULE_META: Record<PillId, { label: string; icon: typeof Music }> = {
+    media: { label: "Mídia", icon: Music },
+    shelf: { label: "Arquivos", icon: FolderOpen },
+    focus: { label: "Foco", icon: Timer },
+    agent: { label: "IA", icon: Sparkles },
 };
 
 const MODULE_ORDER: readonly PillId[] = ["media", "shelf", "focus", "agent"];
@@ -51,7 +40,7 @@ interface VolumeHudState {
 
 function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: VolumeHudState }) {
     const pct = Math.round(volume.level * 100);
-    const volumeIcon = volume.muted || pct === 0 ? VolumeMute02Icon : pct < 50 ? VolumeLowIcon : VolumeHighIcon;
+    const VolumeIcon = volume.muted || pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
 
     if (vertical) {
         return (
@@ -81,9 +70,8 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
                         }}
                     />
                 </div>
-                <HugeiconsIcon
-                    icon={volumeIcon}
-                    size={14}
+                <VolumeIcon
+                    size={13}
                     strokeWidth={1.85}
                     style={{
                         color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)",
@@ -96,9 +84,8 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
 
     return (
         <div className="flex h-full w-full items-center gap-2.5 px-3">
-            <HugeiconsIcon
-                icon={volumeIcon}
-                size={14}
+            <VolumeIcon
+                size={13.5}
                 strokeWidth={1.85}
                 className="shrink-0"
                 style={{ color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)" }}
@@ -128,19 +115,20 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
     );
 }
 
-function CompactAgent({ vertical, session }: { vertical: boolean; session: AgentSession }) {
-    const isDone = session.state === "done";
+function CompactAgent({
+    vertical,
+    session,
+    extraCount = 0,
+}: {
+    vertical: boolean;
+    session: AgentSession;
+    extraCount?: number;
+}) {
+    const rightLabel = extraCount > 0 ? `+${extraCount}` : session.project || session.agent;
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 py-3">
-                <HugeiconsIcon
-                    icon={isDone ? Tick02Icon : SparklesIcon}
-                    size={13}
-                    strokeWidth={2}
-                    className="shrink-0"
-                    style={{ color: "var(--ink-primary)" }}
-                />
+            <div className="flex h-full w-full flex-col items-center justify-center py-3">
                 <span
                     className="min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-[1.2] font-medium tracking-[-0.01em]"
                     style={{
@@ -157,21 +145,17 @@ function CompactAgent({ vertical, session }: { vertical: boolean; session: Agent
 
     return (
         <div className="flex h-full w-full items-center gap-2 px-3">
-            <HugeiconsIcon
-                icon={isDone ? Tick02Icon : SparklesIcon}
-                size={13}
-                strokeWidth={2}
-                className="shrink-0"
-                style={{ color: "var(--ink-primary)" }}
-            />
             <span
                 className="min-w-0 flex-1 truncate text-[12px] leading-[1.2] font-medium tracking-[-0.01em]"
                 style={{ color: "var(--ink-primary)" }}
             >
                 {session.detail}
             </span>
-            <span className="shrink-0 text-[11px] leading-none font-medium" style={{ color: "var(--ink-tertiary)" }}>
-                {session.agent}
+            <span
+                className="shrink-0 tabular-nums text-[11px] leading-none font-medium"
+                style={{ color: "var(--ink-tertiary)" }}
+            >
+                {rightLabel}
             </span>
         </div>
     );
@@ -182,13 +166,7 @@ function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 py-3">
-                <span
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: "var(--ink-primary)", color: "var(--btn-primary-fg)" }}
-                >
-                    <HugeiconsIcon icon={Tick02Icon} size={10} strokeWidth={2.6} />
-                </span>
+            <div className="flex h-full w-full flex-col items-center justify-center py-3">
                 <span
                     className="truncate text-[11px] leading-none font-medium tracking-[-0.01em]"
                     style={{
@@ -204,13 +182,7 @@ function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus
     }
 
     return (
-        <div className="flex h-full w-full items-center justify-center gap-2 px-3">
-            <span
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-                style={{ background: "var(--ink-primary)", color: "var(--btn-primary-fg)" }}
-            >
-                <HugeiconsIcon icon={Tick02Icon} size={10} strokeWidth={2.6} />
-            </span>
+        <div className="flex h-full w-full items-center justify-center px-3">
             <span
                 className="truncate text-[12px] leading-none font-medium tracking-[-0.01em]"
                 style={{ color: "var(--ink-primary)" }}
@@ -257,17 +229,19 @@ function CompactDuo({ vertical, anchor }: { vertical: boolean; anchor: AnchorPos
     const remainingMs = useFocusStore((s) => s.remainingMs);
     const remainingProgress = durationMs > 0 ? Math.min(1, Math.max(0, remainingMs / durationMs)) : 0;
 
+    const cover = thumbnail ? (
+        <CrossfadeImage
+            src={thumbnail}
+            className="h-5 w-5 shrink-0 rounded-[6px]"
+            style={{ border: "1px solid var(--rim-base)" }}
+        />
+    ) : null;
+
     if (vertical) {
         return (
             <div className="relative flex h-full w-full flex-col items-center justify-between gap-2 py-2.5">
                 <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden">
-                    {thumbnail && (
-                        <CrossfadeImage
-                            src={thumbnail}
-                            className="h-5 w-5 shrink-0 rounded-[5px]"
-                            style={{ border: "1px solid var(--rim-base)" }}
-                        />
-                    )}
+                    {cover}
                     <span
                         className="min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-[1.2] font-medium tracking-[-0.01em]"
                         style={{
@@ -280,25 +254,7 @@ function CompactDuo({ vertical, anchor }: { vertical: boolean; anchor: AnchorPos
                     </span>
                 </div>
 
-                <div aria-hidden="true" className="flex w-3.5 shrink-0 flex-col items-center gap-[2px]">
-                    {audioLevels.map((level, idx) => {
-                        const scaleX = isPlaying ? Math.max(0.18, Math.min(1, level)) : 0.18;
-                        return (
-                            <span
-                                key={idx}
-                                className="block h-0.5 w-full rounded-full transition-[transform,opacity]"
-                                style={{
-                                    background: "var(--ink-primary)",
-                                    opacity: isPlaying ? 0.85 : 0.28,
-                                    transformOrigin: "center center",
-                                    transform: `scaleX(${scaleX.toFixed(3)})`,
-                                    transitionDuration: "var(--dur-micro)",
-                                    transitionTimingFunction: "var(--ease-snap)",
-                                }}
-                            />
-                        );
-                    })}
-                </div>
+                <MediaWaveform levels={audioLevels} isPlaying={isPlaying} vertical />
 
                 <span aria-hidden="true" className="h-px w-3.5 shrink-0" style={{ background: "var(--rim-subtle)" }} />
 
@@ -329,13 +285,7 @@ function CompactDuo({ vertical, anchor }: { vertical: boolean; anchor: AnchorPos
     return (
         <div className="relative flex h-full w-full items-center justify-between gap-2 px-3">
             <div className="flex min-w-0 flex-1 items-center gap-2">
-                {thumbnail && (
-                    <CrossfadeImage
-                        src={thumbnail}
-                        className="h-5 w-5 shrink-0 rounded-[5px]"
-                        style={{ border: "1px solid var(--rim-base)" }}
-                    />
-                )}
+                {cover}
                 <span
                     className="truncate text-[12px] leading-[1.2] font-medium tracking-[-0.01em]"
                     style={{ color: "var(--ink-primary)" }}
@@ -344,25 +294,7 @@ function CompactDuo({ vertical, anchor }: { vertical: boolean; anchor: AnchorPos
                 </span>
             </div>
 
-            <div aria-hidden="true" className="flex h-3.5 shrink-0 items-center gap-[2px]">
-                {audioLevels.map((level, idx) => {
-                    const scaleY = isPlaying ? Math.max(0.18, Math.min(1, level)) : 0.18;
-                    return (
-                        <span
-                            key={idx}
-                            className="block h-full w-0.5 rounded-full transition-[transform,opacity]"
-                            style={{
-                                background: "var(--ink-primary)",
-                                opacity: isPlaying ? 0.85 : 0.28,
-                                transformOrigin: "center center",
-                                transform: `scaleY(${scaleY.toFixed(3)})`,
-                                transitionDuration: "var(--dur-micro)",
-                                transitionTimingFunction: "var(--ease-snap)",
-                            }}
-                        />
-                    );
-                })}
-            </div>
+            <MediaWaveform levels={audioLevels} isPlaying={isPlaying} />
 
             <span aria-hidden="true" className="h-3.5 w-px shrink-0" style={{ background: "var(--rim-subtle)" }} />
 
@@ -393,32 +325,32 @@ function getDirectionalBackdropLayout(anchor: AnchorPosition, theme: "smoked" | 
 
     if (anchor === "center-left") {
         return {
-            imageClass: "absolute inset-y-0 left-0 h-full w-[55%]",
-            mask: "linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 48%, rgba(0,0,0,0.08) 82%, transparent 100%)",
-            scrim: `linear-gradient(90deg, rgba(${base},0.48) 0%, rgba(${base},0.34) 45%, rgba(${base},0.88) 100%)`,
+            imageClass: "absolute inset-y-0 left-0 h-full w-[62%]",
+            mask: "linear-gradient(to right, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 46%, rgba(0,0,0,0.14) 80%, transparent 100%)",
+            scrim: `linear-gradient(90deg, rgba(${base},0.28) 0%, rgba(${base},0.22) 48%, rgba(${base},0.8) 100%)`,
         };
     }
 
     if (anchor === "center-right") {
         return {
-            imageClass: "absolute inset-y-0 right-0 h-full w-[55%]",
-            mask: "linear-gradient(to left, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 48%, rgba(0,0,0,0.08) 82%, transparent 100%)",
-            scrim: `linear-gradient(270deg, rgba(${base},0.48) 0%, rgba(${base},0.34) 45%, rgba(${base},0.88) 100%)`,
+            imageClass: "absolute inset-y-0 right-0 h-full w-[62%]",
+            mask: "linear-gradient(to left, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 46%, rgba(0,0,0,0.14) 80%, transparent 100%)",
+            scrim: `linear-gradient(270deg, rgba(${base},0.28) 0%, rgba(${base},0.22) 48%, rgba(${base},0.8) 100%)`,
         };
     }
 
     if (anchor.startsWith("bottom-")) {
         return {
-            imageClass: "absolute inset-x-0 bottom-0 h-[64%] w-full",
-            mask: "linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 48%, rgba(0,0,0,0.08) 82%, transparent 100%)",
-            scrim: `linear-gradient(0deg, rgba(${base},0.5) 0%, rgba(${base},0.36) 48%, rgba(${base},0.9) 100%)`,
+            imageClass: "absolute inset-x-0 bottom-0 h-[72%] w-full",
+            mask: "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 48%, rgba(0,0,0,0.14) 82%, transparent 100%)",
+            scrim: `linear-gradient(0deg, rgba(${base},0.3) 0%, rgba(${base},0.24) 48%, rgba(${base},0.82) 100%)`,
         };
     }
 
     return {
-        imageClass: "absolute inset-x-0 top-0 h-[64%] w-full",
-        mask: "linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 48%, rgba(0,0,0,0.08) 82%, transparent 100%)",
-        scrim: `linear-gradient(180deg, rgba(${base},0.5) 0%, rgba(${base},0.36) 48%, rgba(${base},0.9) 100%)`,
+        imageClass: "absolute inset-x-0 top-0 h-[72%] w-full",
+        mask: "linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 48%, rgba(0,0,0,0.14) 82%, transparent 100%)",
+        scrim: `linear-gradient(180deg, rgba(${base},0.3) 0%, rgba(${base},0.24) 48%, rgba(${base},0.82) 100%)`,
     };
 }
 
@@ -903,16 +835,17 @@ export function OverlayStage() {
 
     const vertical = isVerticalAnchor(anchor);
     const hasActiveFocus = focusStatus !== "idle";
-    const activeAgentSession = agentSessions[0] ?? null;
-    const isAgentLive =
-        activeAgentSession !== null &&
-        (activeAgentSession.state === "thinking" ||
-            activeAgentSession.state === "working" ||
-            activeAgentSession.state === "waiting");
+    const liveAgentSessions = agentSessions.filter(
+        (s) => s.state === "thinking" || s.state === "working" || s.state === "waiting",
+    );
+    const activeAgentSession = liveAgentSessions[0] ?? agentSessions[0] ?? null;
+    const isAgentLive = liveAgentSessions.length > 0;
     const showMediaCompact = mediaHasSession;
     const showFocusCompact = hasActiveFocus;
     const showAgentCompact = !showMediaCompact && !showFocusCompact && isAgentLive;
     const hasTransientHud = Boolean(volumeHud || focusCompletionAlert || agentAlert || showAgentCompact);
+
+    const agentGroupCount = useMemo(() => new Set(agentSessions.map((s) => s.agent || "IA")).size, [agentSessions]);
 
     const collapsedDims = getUnifiedNotchDimensions(
         anchor,
@@ -921,8 +854,10 @@ export function OverlayStage() {
         showMediaCompact,
         showFocusCompact,
         hasTransientHud,
-        activeModule,
         viewport.h,
+        activeModule,
+        agentSessions.length,
+        agentGroupCount,
     );
     const dims = getUnifiedNotchDimensions(
         anchor,
@@ -931,8 +866,10 @@ export function OverlayStage() {
         showMediaCompact,
         showFocusCompact,
         hasTransientHud,
-        activeModule,
         viewport.h,
+        activeModule,
+        agentSessions.length,
+        agentGroupCount,
     );
 
     const showMediaBackdrop =
@@ -1038,7 +975,13 @@ export function OverlayStage() {
             return <CompactFocus vertical={vertical} />;
         }
         if (showAgentCompact && activeAgentSession) {
-            return <CompactAgent vertical={vertical} session={activeAgentSession} />;
+            return (
+                <CompactAgent
+                    vertical={vertical}
+                    session={activeAgentSession}
+                    extraCount={Math.max(0, liveAgentSessions.length - 1)}
+                />
+            );
         }
         return <IdleNotchPill vertical={vertical} hasShelfItems={shelfItemCount > 0} />;
     })();
@@ -1103,7 +1046,7 @@ export function OverlayStage() {
                                     src={mediaThumbnail}
                                     className="h-full w-full"
                                     imgStyle={{
-                                        opacity: !expanded ? 0.24 : theme === "crystal" ? 0.2 : 0.26,
+                                        opacity: !expanded ? 0.3 : theme === "crystal" ? 0.38 : 0.52,
                                     }}
                                 />
                             </div>
@@ -1118,7 +1061,7 @@ export function OverlayStage() {
                 }
                 expandedContent={
                     <div className="flex h-full w-full flex-col">
-                        <div data-layer="header" className="mb-2 flex h-7 shrink-0 items-center justify-between gap-2">
+                        <div data-layer="header" className="mb-3 flex h-7 shrink-0 items-center justify-between gap-2">
                             {isSettingsOpen ? (
                                 <span
                                     className="px-1 text-[11px] leading-none font-semibold tracking-[0.01em]"
@@ -1130,17 +1073,12 @@ export function OverlayStage() {
                                 <div className="flex flex-1 items-center gap-2 pr-3">
                                     {(() => {
                                         const pct = Math.round(volumeHud.level * 100);
-                                        const volumeIcon =
-                                            volumeHud.muted || pct === 0
-                                                ? VolumeMute02Icon
-                                                : pct < 50
-                                                  ? VolumeLowIcon
-                                                  : VolumeHighIcon;
+                                        const VolumeIcon =
+                                            volumeHud.muted || pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
                                         return (
                                             <>
-                                                <HugeiconsIcon
-                                                    icon={volumeIcon}
-                                                    size={14}
+                                                <VolumeIcon
+                                                    size={13}
                                                     strokeWidth={1.85}
                                                     className="shrink-0"
                                                     style={{
@@ -1195,7 +1133,7 @@ export function OverlayStage() {
                                             navBtnRefs.current[nextId]?.focus();
                                         }
                                     }}
-                                    className="relative flex items-center gap-0.5"
+                                    className="relative flex items-center gap-1"
                                 >
                                     <span
                                         ref={navIndicatorRef}
@@ -1210,14 +1148,6 @@ export function OverlayStage() {
                                         const meta = MODULE_META[id];
                                         const Icon = meta.icon;
                                         const isActive = activeModule === id;
-                                        const showFocusPill = hasActiveFocus && activeModule !== "focus";
-                                        const showAgentPill = !showFocusPill && isAgentLive && activeModule !== "agent";
-                                        const hasLiveDot =
-                                            !isActive &&
-                                            ((id === "focus" && hasActiveFocus && !showFocusPill) ||
-                                                (id === "shelf" && shelfItemCount > 0) ||
-                                                (id === "media" && mediaHasSession) ||
-                                                (id === "agent" && isAgentLive && !showAgentPill));
 
                                         return (
                                             <button
@@ -1229,24 +1159,17 @@ export function OverlayStage() {
                                                 role="tab"
                                                 tabIndex={isActive ? 0 : -1}
                                                 aria-selected={isActive}
-                                                aria-label={hasLiveDot ? `${meta.label} (ativo)` : meta.label}
+                                                aria-label={meta.label}
                                                 title={meta.label}
                                                 onClick={() => setActiveModule(id)}
-                                                className="relative z-10 flex h-7 w-8 cursor-pointer items-center justify-center rounded-full transition-[color,transform] outline-none hover:text-(--ink-primary) active:scale-[0.93]"
+                                                className="relative z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[color,transform] outline-none hover:text-(--ink-primary) active:scale-[0.93]"
                                                 style={{
                                                     color: isActive ? "var(--ink-primary)" : "var(--ink-tertiary)",
                                                     transitionDuration: "var(--dur-micro)",
                                                     transitionTimingFunction: "var(--ease-snap)",
                                                 }}
                                             >
-                                                <HugeiconsIcon icon={Icon} size={15} strokeWidth={isActive ? 2 : 1.7} />
-                                                {hasLiveDot && (
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="absolute top-1 right-1.5 h-1 w-1 rounded-full"
-                                                        style={{ background: "var(--ink-primary)", opacity: 0.72 }}
-                                                    />
-                                                )}
+                                                <Icon size={14} strokeWidth={isActive ? 2 : 1.7} />
                                             </button>
                                         );
                                     })}
@@ -1256,56 +1179,24 @@ export function OverlayStage() {
                             <div className="flex shrink-0 items-center gap-1.5">
                                 {!isSettingsOpen &&
                                     !(volumeHud && activeModule === "media") &&
-                                    (hasActiveFocus && activeModule !== "focus" ? (
+                                    hasActiveFocus &&
+                                    activeModule !== "focus" && (
                                         <button
                                             type="button"
                                             data-no-window-drag
                                             onClick={() => setActiveModule("focus")}
                                             title="Ir para Foco em andamento"
-                                            className="flex h-6.5 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] leading-none font-medium tabular-nums transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.95]"
+                                            className="flex h-6.5 cursor-pointer items-center rounded-full px-2.5 text-[11px] leading-none font-medium tabular-nums transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.95]"
                                             style={{
                                                 background: "var(--surface-control)",
-                                                color: "var(--ink-primary)",
+                                                color: isFocusRunning ? "var(--ink-primary)" : "var(--ink-secondary)",
                                                 transitionDuration: "var(--dur-micro)",
                                                 transitionTimingFunction: "var(--ease-snap)",
                                             }}
                                         >
-                                            <HugeiconsIcon
-                                                icon={Timer02Icon}
-                                                size={12}
-                                                strokeWidth={1.85}
-                                                style={{
-                                                    color: isFocusRunning
-                                                        ? "var(--ink-primary)"
-                                                        : "var(--ink-tertiary)",
-                                                }}
-                                            />
                                             {formatTimeMs(focusRemainingMs)}
                                         </button>
-                                    ) : isAgentLive && activeModule !== "agent" && activeAgentSession ? (
-                                        <button
-                                            type="button"
-                                            data-no-window-drag
-                                            onClick={() => setActiveModule("agent")}
-                                            title={`Ir para ${activeAgentSession.agent}`}
-                                            className="flex h-6.5 max-w-28 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] leading-none font-medium transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.95]"
-                                            style={{
-                                                background: "var(--surface-control)",
-                                                color: "var(--ink-primary)",
-                                                transitionDuration: "var(--dur-micro)",
-                                                transitionTimingFunction: "var(--ease-snap)",
-                                            }}
-                                        >
-                                            <HugeiconsIcon
-                                                icon={SparklesIcon}
-                                                size={12}
-                                                strokeWidth={1.85}
-                                                className="shrink-0"
-                                                style={{ color: "var(--ink-secondary)" }}
-                                            />
-                                            <span className="truncate">{activeAgentSession.agent}</span>
-                                        </button>
-                                    ) : null)}
+                                    )}
 
                                 <button
                                     type="button"
@@ -1321,9 +1212,8 @@ export function OverlayStage() {
                                         transitionTimingFunction: "var(--ease-snap)",
                                     }}
                                 >
-                                    <HugeiconsIcon
-                                        icon={Settings01Icon}
-                                        size={15}
+                                    <Settings
+                                        size={14}
                                         strokeWidth={1.8}
                                         className="transition-transform"
                                         style={{

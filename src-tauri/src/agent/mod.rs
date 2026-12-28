@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const AGENT_HTTP_PORT: u16 = 47891;
-const MAX_SESSIONS: usize = 5;
+const MAX_SESSIONS: usize = 6;
 const MAX_HISTORY_STEPS: usize = 4;
 const ACTIVE_STALE_MS: u64 = 10 * 60 * 1000;
 const DONE_STALE_MS: u64 = 5 * 60 * 1000;
@@ -169,6 +169,49 @@ struct NormalizedEvent {
     detail: String,
 }
 
+fn extract_project(obj: &Map<String, Value>) -> String {
+    let raw = obj
+        .get("project")
+        .or_else(|| obj.get("cwd"))
+        .or_else(|| obj.get("workspace_path"))
+        .or_else(|| obj.get("workspacePath"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            obj.get("workspacePaths")
+                .and_then(|v| v.as_array())
+                .and_then(|a| a.first())
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+        })
+        .unwrap_or("");
+    basename(raw)
+}
+
+fn resolve_session_id(obj: &Map<String, Value>, agent: &str, project: &str) -> String {
+    if let Some(explicit) = obj
+        .get("sessionId")
+        .or_else(|| obj.get("conversationId"))
+        .or_else(|| obj.get("session_id"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return explicit.to_string();
+    }
+
+    let proj_key = if project.is_empty() {
+        "default"
+    } else {
+        project
+    };
+    format!(
+        "{}::{}",
+        agent.to_ascii_lowercase(),
+        proj_key.to_ascii_lowercase()
+    )
+}
+
 fn parse_incoming_payload(raw: &Value, query_agent: Option<&str>) -> Option<NormalizedEvent> {
     let obj = raw.as_object()?;
 
@@ -180,23 +223,14 @@ fn parse_incoming_payload(raw: &Value, query_agent: Option<&str>) -> Option<Norm
             "done" | "completed" | "idle" | "stop" => AgentActivityState::Done,
             _ => AgentActivityState::Working,
         };
-        let session_id = obj
-            .get("sessionId")
-            .or_else(|| obj.get("conversationId"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("default")
-            .to_string();
         let agent = obj
             .get("agent")
             .and_then(|v| v.as_str())
             .or(query_agent)
             .unwrap_or("IA")
             .to_string();
-        let project = obj
-            .get("project")
-            .and_then(|v| v.as_str())
-            .map(basename)
-            .unwrap_or_default();
+        let project = extract_project(obj);
+        let session_id = resolve_session_id(obj, &agent, &project);
         let detail = obj
             .get("detail")
             .and_then(|v| v.as_str())
@@ -226,13 +260,6 @@ fn parse_incoming_payload(raw: &Value, query_agent: Option<&str>) -> Option<Norm
         return None;
     }
 
-    let session_id = obj
-        .get("conversationId")
-        .or_else(|| obj.get("session_id"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("default")
-        .to_string();
-
     let agent = query_agent
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
@@ -244,17 +271,8 @@ fn parse_incoming_payload(raw: &Value, query_agent: Option<&str>) -> Option<Norm
             }
         });
 
-    let cwd = obj
-        .get("cwd")
-        .and_then(|v| v.as_str())
-        .or_else(|| {
-            obj.get("workspacePaths")
-                .and_then(|v| v.as_array())
-                .and_then(|a| a.first())
-                .and_then(|v| v.as_str())
-        })
-        .unwrap_or("");
-    let project = basename(cwd);
+    let project = extract_project(obj);
+    let session_id = resolve_session_id(obj, &agent, &project);
 
     let (state, detail) = match event_name {
         "SessionStart" | "PreInvocation" => (AgentActivityState::Thinking, "Pensando…".to_string()),
@@ -296,8 +314,15 @@ fn parse_incoming_payload(raw: &Value, query_agent: Option<&str>) -> Option<Norm
     })
 }
 
-fn snapshot_and_prune(map: &mut HashMap<String, AgentSession>) -> AgentStatePayload {
-    let now = now_ms();
+fn state_sort_rank(state: &AgentActivityState) -> u8 {
+    match state {
+        AgentActivityState::Waiting => 0,
+        AgentActivityState::Working | AgentActivityState::Thinking => 1,
+        AgentActivityState::Done => 2,
+    }
+}
+
+fn snapshot_and_prune(map: &mut HashMap<String, AgentSession>, now: u64) -> AgentStatePayload {
     map.retain(|_, s| {
         let age = now.saturating_sub(s.updated_at_ms);
         match s.state {
@@ -307,7 +332,11 @@ fn snapshot_and_prune(map: &mut HashMap<String, AgentSession>) -> AgentStatePayl
     });
 
     let mut sessions: Vec<AgentSession> = map.values().cloned().collect();
-    sessions.sort_by_key(|a| std::cmp::Reverse(a.updated_at_ms));
+    sessions.sort_by(|a, b| {
+        state_sort_rank(&a.state)
+            .cmp(&state_sort_rank(&b.state))
+            .then_with(|| b.updated_at_ms.cmp(&a.updated_at_ms))
+    });
     if sessions.len() > MAX_SESSIONS {
         sessions.truncate(MAX_SESSIONS);
     }
@@ -317,7 +346,7 @@ fn snapshot_and_prune(map: &mut HashMap<String, AgentSession>) -> AgentStatePayl
 
 pub fn get_state_snapshot(state: &AgentState) -> AgentStatePayload {
     match state.0.lock() {
-        Ok(mut guard) => snapshot_and_prune(&mut guard),
+        Ok(mut guard) => snapshot_and_prune(&mut guard, now_ms()),
         Err(_) => AgentStatePayload::default(),
     }
 }
@@ -388,7 +417,7 @@ fn apply_event(
             }
         }
 
-        snapshot_and_prune(&mut guard)
+        snapshot_and_prune(&mut guard, now)
     };
 
     let _ = app.emit("agent://state-changed", payload);
@@ -712,5 +741,69 @@ mod tests {
         });
         let ev2 = parse_incoming_payload(&perm, None).expect("should parse perm");
         assert_eq!(ev2.state, AgentActivityState::Waiting);
+    }
+
+    #[test]
+    fn keeps_concurrent_projects_separate_without_explicit_session_id() {
+        let ev1 = parse_incoming_payload(
+            &json!({
+                "hookEventName": "PreToolUse",
+                "cwd": "C:\\code\\alpha",
+                "toolCall": { "name": "read_file" }
+            }),
+            Some("Antigravity"),
+        )
+        .expect("ev1");
+
+        let ev2 = parse_incoming_payload(
+            &json!({
+                "hookEventName": "PreToolUse",
+                "cwd": "C:\\code\\beta",
+                "toolCall": { "name": "edit_file" }
+            }),
+            Some("Antigravity"),
+        )
+        .expect("ev2");
+
+        assert_ne!(ev1.session_id, ev2.session_id);
+        assert_eq!(ev1.project, "alpha");
+        assert_eq!(ev2.project, "beta");
+    }
+
+    #[test]
+    fn sorts_active_sessions_before_done_sessions() {
+        let now = 1_000_000;
+        let mut map = HashMap::new();
+        map.insert(
+            "done-new".into(),
+            AgentSession {
+                id: "done-new".into(),
+                agent: "Claude Code".into(),
+                project: "alpha".into(),
+                state: AgentActivityState::Done,
+                detail: "Concluído".into(),
+                started_at_ms: now - 5_000,
+                updated_at_ms: now,
+                recent_steps: vec![],
+            },
+        );
+        map.insert(
+            "working-older".into(),
+            AgentSession {
+                id: "working-older".into(),
+                agent: "Antigravity".into(),
+                project: "beta".into(),
+                state: AgentActivityState::Working,
+                detail: "Editando App.tsx".into(),
+                started_at_ms: now - 30_000,
+                updated_at_ms: now - 10_000,
+                recent_steps: vec![],
+            },
+        );
+
+        let payload = snapshot_and_prune(&mut map, now);
+        assert_eq!(payload.sessions.len(), 2);
+        assert_eq!(payload.sessions[0].id, "working-older");
+        assert_eq!(payload.sessions[1].id, "done-new");
     }
 }

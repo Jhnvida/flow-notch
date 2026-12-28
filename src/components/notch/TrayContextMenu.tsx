@@ -1,8 +1,7 @@
 import { useGSAP } from "@gsap/react";
-import { Settings01Icon, ShutDownIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
+import { Power, Settings } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { EASE_SNAP, motionDuration } from "../../styles/motion";
 
@@ -127,7 +126,7 @@ export function TrayContextMenu({ rect, onOpenSettings, onClose }: TrayContextMe
                 className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-[13px] leading-none font-normal transition-[background-color,transform] duration-120 outline-none hover:bg-(--surface-control-hover) active:scale-[0.98]"
                 style={{ color: "var(--ink-primary)" }}
             >
-                <HugeiconsIcon icon={Settings01Icon} size={15} strokeWidth={1.75} style={{ color: "var(--ink-secondary)" }} />
+                <Settings size={14} strokeWidth={1.75} style={{ color: "var(--ink-secondary)" }} />
                 <span>Configurações</span>
             </button>
 
@@ -146,9 +145,8 @@ export function TrayContextMenu({ rect, onOpenSettings, onClose }: TrayContextMe
                 className="group flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 text-[13px] leading-none font-normal transition-[background-color,color,transform] duration-120 outline-none hover:bg-(--accent-destructive-soft) active:scale-[0.98]"
                 style={{ color: "var(--ink-primary)" }}
             >
-                <HugeiconsIcon
-                    icon={ShutDownIcon}
-                    size={15}
+                <Power
+                    size={14}
                     strokeWidth={1.8}
                     className="transition-colors duration-120 group-hover:text-(--accent-destructive)"
                     style={{ color: "var(--ink-secondary)" }}

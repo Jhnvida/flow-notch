@@ -1,15 +1,6 @@
 import { useGSAP } from "@gsap/react";
-import {
-    Coffee01Icon,
-    PauseIcon,
-    PlayIcon,
-    Rotate01Icon,
-    Tick02Icon,
-    VolumeHighIcon,
-    VolumeMute02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import gsap from "gsap";
+import { Check, Coffee, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { formatTimeMs, getPresetDurationsMs, useFocusStore, type FocusPreset } from "../../../stores/useFocusStore";
 import {
@@ -32,13 +23,11 @@ export function FocusModule() {
     const totalCycles = useFocusStore((s) => s.totalCycles);
     const durationMs = useFocusStore((s) => s.durationMs);
     const remainingMs = useFocusStore((s) => s.remainingMs);
-    const soundEnabled = useFocusStore((s) => s.soundEnabled);
 
     const setPreset = useFocusStore((s) => s.setPreset);
     const toggleStartPause = useFocusStore((s) => s.toggleStartPause);
     const reset = useFocusStore((s) => s.reset);
     const skipToNextFocus = useFocusStore((s) => s.skipToNextFocus);
-    const toggleSound = useFocusStore((s) => s.toggleSound);
     const actionIconRef = useRef<HTMLSpanElement>(null);
     const timerDisplayRef = useRef<HTMLParagraphElement>(null);
     const ringWrapRef = useRef<HTMLDivElement>(null);
@@ -131,10 +120,10 @@ export function FocusModule() {
     const subtitle = (() => {
         if (status === "completed") return "Ciclo concluído";
         if (phase === "break") {
-            return status === "paused" ? `Pausa pausada · ${cycle}/${totalCycles}` : `Pausa · ${cycle}/${totalCycles}`;
+            return status === "paused" ? "Pausa pausada" : "Pausa";
         }
-        if (status === "running") return `Em foco · ${cycle}/${totalCycles}`;
-        if (status === "paused") return `Pausado · ${cycle}/${totalCycles}`;
+        if (status === "running") return "Em foco";
+        if (status === "paused") return "Pausado";
         return `Ciclo ${cycle} de ${totalCycles}`;
     })();
 
@@ -148,20 +137,21 @@ export function FocusModule() {
     const isResettable = status !== "idle" || phase === "break";
 
     return (
-        <div className="flex h-full w-full flex-col justify-between">
-            <div data-layer="body" className="flex h-14 w-full items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex h-full w-full flex-col justify-between gap-3">
+            <div data-layer="body" className="flex min-h-0 flex-1 w-full items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
                     <div ref={ringWrapRef} className="shrink-0" style={{ willChange: "transform" }}>
                         <CircularProgress
                             progress={status === "completed" ? 1 : remainingProgress}
-                            size={40}
+                            size={44}
                             strokeWidth={2.5}
                             muted={status === "idle" || status === "paused"}
+                            showKnob={status === "running"}
                         >
                             {status === "completed" ? (
-                                <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.2} style={{ color: "var(--ink-primary)" }} />
+                                <Check size={14} strokeWidth={2.2} style={{ color: "var(--ink-primary)" }} />
                             ) : phase === "break" ? (
-                                <HugeiconsIcon icon={Coffee01Icon} size={14} strokeWidth={1.75} style={{ color: "var(--ink-secondary)" }} />
+                                <Coffee size={13} strokeWidth={1.7} style={{ color: "var(--ink-secondary)" }} />
                             ) : null}
                         </CircularProgress>
                     </div>
@@ -174,9 +164,33 @@ export function FocusModule() {
                         >
                             {formatTimeMs(remainingMs)}
                         </p>
-                        <p className="mt-1 truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
-                            {subtitle}
-                        </p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                            <p className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                                {subtitle}
+                            </p>
+                            <div
+                                aria-label={`Ciclo ${cycle} de ${totalCycles}`}
+                                className="flex shrink-0 items-center gap-1"
+                            >
+                                {Array.from({ length: totalCycles }, (_, idx) => {
+                                    const step = idx + 1;
+                                    const completed = step < cycle || (step === cycle && status === "completed");
+                                    const current = step === cycle && status !== "completed";
+                                    return (
+                                        <span
+                                            key={step}
+                                            aria-hidden="true"
+                                            className="h-1.25 w-1.25 rounded-full transition-opacity"
+                                            style={{
+                                                background: "var(--ink-primary)",
+                                                opacity: completed ? 0.92 : current ? 0.55 : 0.18,
+                                                transitionDuration: "var(--dur-fast)",
+                                            }}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -225,30 +239,9 @@ export function FocusModule() {
             </div>
 
             <div data-layer="footer" className="flex h-8 w-full items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={toggleSound}
-                        aria-label={soundEnabled ? "Silenciar alerta" : "Ativar alerta sonoro"}
-                        title={soundEnabled ? "Som ativado" : "Som silenciado"}
-                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.93]"
-                        style={{
-                            color: soundEnabled ? "var(--ink-secondary)" : "var(--ink-tertiary)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
-                    >
-                        {soundEnabled ? (
-                            <HugeiconsIcon icon={VolumeHighIcon} size={15} strokeWidth={1.7} />
-                        ) : (
-                            <HugeiconsIcon icon={VolumeMute02Icon} size={15} strokeWidth={1.7} />
-                        )}
-                    </button>
-
-                    <span className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
-                        Pausa · {breakMinutes} min
-                    </span>
-                </div>
+                <span className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                    Pausa · {breakMinutes} min
+                </span>
 
                 <div className="flex shrink-0 items-center gap-2">
                     <button
@@ -265,13 +258,13 @@ export function FocusModule() {
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <HugeiconsIcon icon={Rotate01Icon} size={14} strokeWidth={1.8} />
+                        <RotateCcw size={13.5} strokeWidth={1.75} />
                     </button>
 
                     <button
                         type="button"
                         onClick={toggleStartPause}
-                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] outline-none hover:bg-(--btn-primary-hover) active:scale-[0.96]"
+                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] leading-none font-medium transition-[background-color,transform] outline-none hover:bg-(--btn-primary-hover) active:scale-[0.96]"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",
@@ -281,11 +274,11 @@ export function FocusModule() {
                     >
                         <span ref={actionIconRef} className="inline-flex items-center justify-center">
                             {status === "running" ? (
-                                <HugeiconsIcon icon={PauseIcon} size={12} strokeWidth={2.2} fill="currentColor" />
+                                <Pause size={11.5} strokeWidth={2.2} fill="currentColor" />
                             ) : status === "completed" ? (
-                                <HugeiconsIcon icon={Coffee01Icon} size={13} strokeWidth={2} />
+                                <Coffee size={12.5} strokeWidth={2} />
                             ) : (
-                                <HugeiconsIcon icon={PlayIcon} size={12} strokeWidth={2} fill="currentColor" />
+                                <Play size={11.5} strokeWidth={2} fill="currentColor" />
                             )}
                         </span>
                         {primaryLabel}

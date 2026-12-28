@@ -227,7 +227,7 @@ export function NotchShell({
     const hoverTimerRef = useRef<number | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
     const morphTlRef = useRef<gsap.core.Timeline | null>(null);
-    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 22 : 14, x: 0, y: 0 });
+    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 24 : 14, x: 0, y: 0 });
     const hasMountedRef = useRef(false);
     const prevExpandedRef = useRef(expanded);
     const prevPulseKeyRef = useRef(pulseKey);
@@ -261,7 +261,7 @@ export function NotchShell({
         };
     }, []);
 
-    const targetRadius = expanded ? 22 : 14;
+    const targetRadius = expanded ? 24 : 14;
     const targetMetrics = buildNotchMetrics(anchor, width, height, targetRadius, isDragging);
     const pos = computeBoxPosition(anchor, targetMetrics.boxW, targetMetrics.boxH, viewport.w, viewport.h);
 
@@ -808,7 +808,7 @@ export function NotchShell({
                         <div
                             ref={expandedLayerRef}
                             aria-hidden={!expanded}
-                            className="absolute inset-0 z-10 p-3"
+                            className="absolute inset-0 z-10 p-4"
                             style={{
                                 pointerEvents: expanded ? "auto" : "none",
                             }}

@@ -1,60 +1,52 @@
-import {
-    ArrowLeft01Icon,
-    ArrowRight01Icon,
-    Cancel01Icon,
-    ClipboardIcon,
-    Download04Icon,
-    File01Icon,
-    File02Icon,
-    FileScriptIcon,
-    FileZipIcon,
-    Film01Icon,
-    Folder01Icon,
-    Image01Icon,
-    MusicNote03Icon,
-    TextIcon,
-    Tick02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import gsap from "gsap";
+import {
+    ArrowDownToLine,
+    ChevronLeft,
+    ChevronRight,
+    File,
+    FileArchive,
+    FileCode2,
+    FileText,
+    Film,
+    Folder,
+    Image,
+    Music,
+    Type,
+    X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
 import { EASE_EXIT, EASE_MORPH, EASE_SETTLE, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 
-function getFileKindIcon(kind: ShelfFileKind): IconSvgElement {
+function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
+    const props = {
+        size: 16,
+        strokeWidth: 1.65,
+        className: "shrink-0",
+        style: { color: "var(--ink-secondary)" },
+    };
+
     switch (kind) {
         case "image":
-            return Image01Icon;
+            return <Image {...props} />;
         case "pdf":
         case "doc":
-            return File02Icon;
+            return <FileText {...props} />;
         case "code":
-            return FileScriptIcon;
+            return <FileCode2 {...props} />;
         case "archive":
-            return FileZipIcon;
+            return <FileArchive {...props} />;
         case "audio":
-            return MusicNote03Icon;
+            return <Music {...props} />;
         case "video":
-            return Film01Icon;
+            return <Film {...props} />;
         case "folder":
-            return Folder01Icon;
+            return <Folder {...props} />;
         case "text":
-            return TextIcon;
+            return <Type {...props} />;
         default:
-            return File01Icon;
+            return <File {...props} />;
     }
-}
-
-function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
-    return (
-        <HugeiconsIcon
-            icon={getFileKindIcon(kind)}
-            size={16}
-            strokeWidth={1.7}
-            className="shrink-0"
-            style={{ color: "var(--ink-secondary)" }}
-        />
-    );
 }
 
 export function ShelfModule() {
@@ -65,7 +57,6 @@ export function ShelfModule() {
     const clear = useShelfStore((s) => s.clear);
     const startDragOut = useShelfStore((s) => s.startDragOut);
     const revealInExplorer = useShelfStore((s) => s.revealInExplorer);
-    const pasteFromClipboard = useShelfStore((s) => s.pasteFromClipboard);
     const copyItemToClipboard = useShelfStore((s) => s.copyItemToClipboard);
     const addTextSnippet = useShelfStore((s) => s.addTextSnippet);
     const addImageBlob = useShelfStore((s) => s.addImageBlob);
@@ -271,7 +262,7 @@ export function ShelfModule() {
                     }}
                 >
                     <span ref={dropIconRef} className="inline-flex items-center justify-center">
-                        <HugeiconsIcon icon={Download04Icon} size={20} strokeWidth={1.75} style={{ color: "var(--ink-primary)" }} />
+                        <ArrowDownToLine size={20} strokeWidth={1.75} style={{ color: "var(--ink-primary)" }} />
                     </span>
                     <p className="text-[13px] leading-none font-medium" style={{ color: "var(--ink-primary)" }}>
                         Solte para estacionar na bandeja
@@ -282,11 +273,11 @@ export function ShelfModule() {
     }
 
     return (
-        <div className="flex h-full w-full flex-col justify-between gap-2">
+        <div className="flex h-full w-full flex-col justify-between gap-3">
             <div data-layer="body" className="relative min-h-0 flex-1 w-full">
                 {items.length === 0 ? (
                     <div
-                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[10px] transition-[background-color,border-color]"
+                        className="flex h-full w-full items-center justify-center rounded-[12px] transition-[background-color,border-color]"
                         style={{
                             background: "var(--surface-card)",
                             border: "1px dashed var(--border-subtle)",
@@ -294,9 +285,6 @@ export function ShelfModule() {
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <span ref={dropIconRef} className="inline-flex items-center justify-center">
-                            <HugeiconsIcon icon={Download04Icon} size={16} strokeWidth={1.7} style={{ color: "var(--ink-tertiary)" }} />
-                        </span>
                         <p className="text-[13px] leading-none" style={{ color: "var(--ink-secondary)" }}>
                             Arraste arquivos ou cole texto/imagem
                         </p>
@@ -307,7 +295,7 @@ export function ShelfModule() {
                             ref={scrollRef}
                             onWheel={handleWheel}
                             onScroll={syncScrollIndicators}
-                            className="shelf-scroll flex h-full w-full items-center gap-2 overflow-x-auto"
+                            className="shelf-scroll flex h-full w-full items-center gap-2.5 overflow-x-auto"
                         >
                             {items.map((item) => {
                                 const isClipItem = item.source === "text" || item.source === "image";
@@ -332,7 +320,7 @@ export function ShelfModule() {
                                                 ? `${item.name} — Clique para copiar de volta`
                                                 : `${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`
                                         }
-                                        className={`group relative flex h-14 min-w-36 max-w-44 shrink-0 items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
+                                        className={`group relative flex h-15 min-w-40 max-w-48 shrink-0 items-center gap-3 rounded-[12px] px-3 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
                                             isClipItem ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
                                         }`}
                                         style={{
@@ -353,7 +341,7 @@ export function ShelfModule() {
                                             <FileKindIcon kind={item.kind} />
                                         )}
 
-                                        <div className="min-w-0 flex-1 pr-4">
+                                        <div className="min-w-0 flex-1">
                                             <p
                                                 className="truncate text-[13px] leading-tight font-medium"
                                                 style={{ color: "var(--ink-primary)" }}
@@ -379,15 +367,14 @@ export function ShelfModule() {
                                                 );
                                             }}
                                             aria-label={`Remover ${item.name}`}
-                                            className="absolute top-1 right-1 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-full opacity-0 scale-90 transition-[opacity,background-color,transform] outline-none group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 hover:bg-(--surface-control-active) active:scale-[0.88]"
+                                            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,color,transform] outline-none group-hover:opacity-100 focus-visible:opacity-100 hover:bg-(--surface-control-hover) hover:text-(--ink-primary) active:scale-[0.88]"
                                             style={{
-                                                background: "var(--surface-control)",
-                                                color: "var(--ink-secondary)",
+                                                color: "var(--ink-tertiary)",
                                                 transitionDuration: "var(--dur-micro)",
                                                 transitionTimingFunction: "var(--ease-snap)",
                                             }}
                                         >
-                                            <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
+                                            <X size={12} strokeWidth={2} />
                                         </button>
                                     </div>
                                 );
@@ -414,7 +401,7 @@ export function ShelfModule() {
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            <HugeiconsIcon icon={ArrowLeft01Icon} size={14} strokeWidth={1.9} />
+                            <ChevronLeft size={14} strokeWidth={1.85} />
                         </button>
 
                         <button
@@ -437,7 +424,7 @@ export function ShelfModule() {
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            <HugeiconsIcon icon={ArrowRight01Icon} size={14} strokeWidth={1.9} />
+                            <ChevronRight size={14} strokeWidth={1.85} />
                         </button>
                     </div>
                 )}
@@ -445,7 +432,7 @@ export function ShelfModule() {
 
             <div data-layer="footer" className="flex h-8 w-full shrink-0 items-center justify-between gap-2">
                 <span
-                    className="inline-flex min-w-0 items-center gap-1.5 truncate tabular-nums text-[11px] leading-none"
+                    className="min-w-0 truncate tabular-nums text-[11px] leading-none"
                     style={{
                         color: isErrorNotice
                             ? "var(--accent-destructive)"
@@ -454,35 +441,10 @@ export function ShelfModule() {
                               : "var(--ink-tertiary)",
                     }}
                 >
-                    {notice && !isErrorNotice && (
-                        <HugeiconsIcon
-                            icon={Tick02Icon}
-                            size={12}
-                            strokeWidth={2.4}
-                            className="shrink-0"
-                            style={{ color: "var(--ink-primary)" }}
-                        />
-                    )}
-                    <span className="truncate">{statusText}</span>
+                    {statusText}
                 </span>
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() => void pasteFromClipboard()}
-                        title="Colar texto ou imagem da área de transferência (Ctrl+V)"
-                        className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] leading-none font-medium transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.96]"
-                        style={{
-                            background: "var(--surface-control)",
-                            color: "var(--ink-primary)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
-                    >
-                        <HugeiconsIcon icon={ClipboardIcon} size={14} strokeWidth={1.75} />
-                        Colar
-                    </button>
-
+                <div className="flex shrink-0 items-center gap-2">
                     {fileItems.length > 1 && (
                         <button
                             type="button"
