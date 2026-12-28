@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
-import { EASE_MORPH, EASE_SETTLE, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { EASE_EXIT, EASE_MORPH, EASE_SETTLE, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 
 function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
     const props = {
@@ -89,18 +89,19 @@ export function ShelfModule() {
     useEffect(() => {
         syncScrollIndicators();
         if (items.length > prevCountRef.current && scrollRef.current) {
-            const cards = scrollRef.current.querySelectorAll("[data-shelf-card]");
-            const lastCard = cards[cards.length - 1];
-            if (lastCard) {
+            const cards = Array.from(scrollRef.current.querySelectorAll("[data-shelf-card]"));
+            const addedCards = cards.slice(prevCountRef.current);
+            if (addedCards.length > 0) {
                 const reduced = prefersReducedMotion();
                 gsap.fromTo(
-                    lastCard,
-                    { autoAlpha: 0, scale: reduced ? 1 : 0.92, y: reduced ? 0 : 4 },
+                    addedCards,
+                    { autoAlpha: 0, scale: reduced ? 1 : 0.93, y: reduced ? 0 : 4 },
                     {
                         autoAlpha: 1,
                         scale: 1,
                         y: 0,
                         duration: motionDuration(0.19),
+                        stagger: reduced ? 0 : 0.025,
                         ease: EASE_SETTLE,
                         overwrite: "auto",
                     },
@@ -109,6 +110,21 @@ export function ShelfModule() {
         }
         prevCountRef.current = items.length;
     }, [items.length, isDragOver, syncScrollIndicators]);
+
+    const handleRemoveItem = (id: string, cardEl: HTMLElement | null) => {
+        if (!cardEl || prefersReducedMotion()) {
+            removeItem(id);
+            return;
+        }
+        gsap.to(cardEl, {
+            autoAlpha: 0,
+            scale: 0.92,
+            duration: motionDuration(0.11),
+            ease: EASE_EXIT,
+            overwrite: "auto",
+            onComplete: () => removeItem(id),
+        });
+    };
 
     const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
         const el = scrollRef.current;
@@ -175,10 +191,12 @@ export function ShelfModule() {
             <div data-layer="body" className="relative h-14 w-full">
                 {items.length === 0 || isDragOver ? (
                     <div
-                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[8px] transition-[background-color,border-color] duration-150"
+                        className="flex h-full w-full items-center justify-center gap-2.5 rounded-[8px] transition-[background-color,border-color,transform]"
                         style={{
                             background: isDragOver ? "var(--surface-elevated)" : "var(--surface-subtle)",
                             border: `1px solid ${isDragOver ? "var(--rim-top)" : "var(--rim-base)"}`,
+                            transitionDuration: "var(--dur-fast)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
                         <span ref={dropIconRef} className="inline-flex items-center justify-center">
@@ -215,10 +233,12 @@ export function ShelfModule() {
                                     onMouseDown={(e) => armNativeDrag(e, [item.path])}
                                     onDoubleClick={() => handleCardDoubleClick(item)}
                                     title={`${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`}
-                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,border-color,transform] duration-150 hover:bg-(--surface-elevated) active:scale-[0.98] active:cursor-grabbing"
+                                    className="group relative flex h-13 min-w-36 max-w-44 shrink-0 cursor-grab items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,border-color,transform] hover:bg-(--surface-elevated) active:scale-[0.98] active:cursor-grabbing"
                                     style={{
                                         background: "var(--surface-subtle)",
                                         border: "1px solid var(--rim-base)",
+                                        transitionDuration: "var(--dur-micro)",
+                                        transitionTimingFunction: "var(--ease-snap)",
                                     }}
                                 >
                                     <FileKindIcon kind={item.kind} />
@@ -243,11 +263,18 @@ export function ShelfModule() {
                                         data-no-drag
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            removeItem(item.id);
+                                            handleRemoveItem(
+                                                item.id,
+                                                e.currentTarget.closest<HTMLElement>("[data-shelf-card]"),
+                                            );
                                         }}
                                         aria-label={`Remover ${item.name}`}
-                                        className="absolute top-0.5 right-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,transform] duration-120 outline-none group-hover:opacity-100 hover:bg-(--surface-hover) active:scale-[0.9]"
-                                        style={{ color: "var(--ink-secondary)" }}
+                                        className="absolute top-0.5 right-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full opacity-0 scale-90 transition-[opacity,background-color,transform] outline-none group-hover:scale-100 group-hover:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 hover:bg-(--surface-hover) active:scale-[0.88]"
+                                        style={{
+                                            color: "var(--ink-secondary)",
+                                            transitionDuration: "var(--dur-micro)",
+                                            transitionTimingFunction: "var(--ease-snap)",
+                                        }}
                                     >
                                         <X size={11} strokeWidth={1.8} />
                                     </button>
@@ -255,39 +282,51 @@ export function ShelfModule() {
                             ))}
                         </div>
 
-                        {canScrollLeft && (
-                            <button
-                                type="button"
-                                data-no-drag
-                                onClick={() => scrollByStep(-1)}
-                                aria-label="Rolar arquivos para a esquerda"
-                                className="absolute top-1/2 left-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
-                                style={{
-                                    background: "var(--surface-glass)",
-                                    border: "1px solid var(--rim-base)",
-                                    color: "var(--ink-primary)",
-                                }}
-                            >
-                                <ChevronLeft size={13} strokeWidth={1.8} />
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            data-no-drag
+                            tabIndex={canScrollLeft ? 0 : -1}
+                            aria-hidden={!canScrollLeft}
+                            onClick={() => scrollByStep(-1)}
+                            aria-label="Rolar arquivos para a esquerda"
+                            className={`absolute top-1/2 left-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-hover) active:scale-95 ${
+                                canScrollLeft
+                                    ? "pointer-events-auto scale-100 opacity-100"
+                                    : "pointer-events-none scale-90 opacity-0"
+                            }`}
+                            style={{
+                                background: "var(--surface-glass)",
+                                border: "1px solid var(--rim-base)",
+                                color: "var(--ink-primary)",
+                                transitionDuration: "var(--dur-fast)",
+                                transitionTimingFunction: "var(--ease-snap)",
+                            }}
+                        >
+                            <ChevronLeft size={13} strokeWidth={1.8} />
+                        </button>
 
-                        {canScrollRight && (
-                            <button
-                                type="button"
-                                data-no-drag
-                                onClick={() => scrollByStep(1)}
-                                aria-label="Rolar arquivos para a direita"
-                                className="absolute top-1/2 right-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[background-color,transform] duration-150 outline-none hover:bg-(--surface-hover) active:scale-95"
-                                style={{
-                                    background: "var(--surface-glass)",
-                                    border: "1px solid var(--rim-base)",
-                                    color: "var(--ink-primary)",
-                                }}
-                            >
-                                <ChevronRight size={13} strokeWidth={1.8} />
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            data-no-drag
+                            tabIndex={canScrollRight ? 0 : -1}
+                            aria-hidden={!canScrollRight}
+                            onClick={() => scrollByStep(1)}
+                            aria-label="Rolar arquivos para a direita"
+                            className={`absolute top-1/2 right-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-hover) active:scale-95 ${
+                                canScrollRight
+                                    ? "pointer-events-auto scale-100 opacity-100"
+                                    : "pointer-events-none scale-90 opacity-0"
+                            }`}
+                            style={{
+                                background: "var(--surface-glass)",
+                                border: "1px solid var(--rim-base)",
+                                color: "var(--ink-primary)",
+                                transitionDuration: "var(--dur-fast)",
+                                transitionTimingFunction: "var(--ease-snap)",
+                            }}
+                        >
+                            <ChevronRight size={13} strokeWidth={1.8} />
+                        </button>
                     </div>
                 )}
             </div>
@@ -314,10 +353,12 @@ export function ShelfModule() {
                                 )
                             }
                             title="Segure e arraste todos os arquivos para outro aplicativo"
-                            className="flex h-8 cursor-grab items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] duration-150 outline-none hover:bg-(--btn-primary-hover) active:scale-[0.97] active:cursor-grabbing"
+                            className="flex h-8 cursor-grab items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] outline-none hover:bg-(--btn-primary-hover) active:scale-[0.96] active:cursor-grabbing"
                             style={{
                                 background: "var(--btn-primary-bg)",
                                 color: "var(--btn-primary-fg)",
+                                transitionDuration: "var(--dur-micro)",
+                                transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
                             Arrastar todos
@@ -328,10 +369,12 @@ export function ShelfModule() {
                         type="button"
                         disabled={items.length === 0}
                         onClick={clear}
-                        className="flex h-8 items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,opacity,transform] duration-150 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.97] disabled:opacity-40"
+                        className="flex h-8 items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.96] disabled:opacity-40"
                         style={{
                             background: "var(--surface-elevated)",
                             color: "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
                         Limpar

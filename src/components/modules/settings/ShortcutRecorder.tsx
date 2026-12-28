@@ -159,15 +159,24 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                         ? "Pressione a combinação desejada ou Esc para cancelar"
                         : "Clique para alterar o atalho global"
                 }
-                className="flex h-6.5 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,border-color,transform] duration-120 outline-none active:scale-[0.97] disabled:opacity-50"
+                className="flex h-6.5 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.96] disabled:opacity-50"
                 style={{
-                    background: recording ? "var(--surface-elevated)" : "var(--surface-subtle)",
-                    border: `1px solid ${recording ? "var(--rim-top)" : "var(--rim-base)"}`,
+                    background: recording ? "var(--settings-control-active)" : "var(--settings-control)",
                     color: "var(--ink-primary)",
+                    transitionDuration: "var(--dur-micro)",
+                    transitionTimingFunction: "var(--ease-snap)",
                 }}
             >
                 {recording && tokens.length === 0 ? (
-                    <span className="text-[11px]" style={{ color: "var(--ink-secondary)" }}>
+                    <span
+                        className="inline-flex items-center gap-1.5 text-[11px]"
+                        style={{ color: "var(--ink-secondary)" }}
+                    >
+                        <span
+                            aria-hidden="true"
+                            className="recording-dot h-1.5 w-1.5 rounded-full"
+                            style={{ background: "var(--ink-primary)" }}
+                        />
                         Pressione… (Esc)
                     </span>
                 ) : (
@@ -181,7 +190,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                             <kbd
                                 className="rounded-[4px] px-1 py-0.5 font-sans text-[11px] leading-none font-medium"
                                 style={{
-                                    background: "var(--surface-hover)",
+                                    background: "var(--settings-control-active)",
                                     color: "var(--ink-primary)",
                                 }}
                             >
@@ -199,10 +208,12 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                     onClick={() => void handleReset()}
                     title={`Restaurar padrão (${DEFAULT_GLOBAL_SHORTCUT})`}
                     aria-label="Restaurar atalho padrão"
-                    className="flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-[7px] transition-[background-color,color,transform] duration-120 outline-none hover:bg-(--surface-hover) active:scale-[0.94] disabled:opacity-40"
+                    className="flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-[6px] transition-[background-color,color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.93] disabled:opacity-40"
                     style={{
+                        background: "var(--settings-control)",
                         color: "var(--ink-secondary)",
-                        border: "1px solid var(--rim-subtle)",
+                        transitionDuration: "var(--dur-micro)",
+                        transitionTimingFunction: "var(--ease-snap)",
                     }}
                 >
                     <RotateCcw size={12} strokeWidth={1.8} />

@@ -10,7 +10,7 @@ interface CrossfadeImageProps {
     imgStyle?: React.CSSProperties;
 }
 
-const CROSSFADE_MS = 180;
+const CROSSFADE_MS = 200;
 
 export function CrossfadeImage({
     src,
@@ -65,6 +65,7 @@ export function CrossfadeImage({
     if (!currentSrc && !previousSrc) return null;
 
     const targetOpacity = typeof imgStyle?.opacity === "number" ? imgStyle.opacity : 1;
+    const reduced = prefersReducedMotion();
 
     return (
         <span className={`relative block overflow-hidden ${className}`} style={style}>
@@ -77,7 +78,7 @@ export function CrossfadeImage({
                     style={{
                         ...imgStyle,
                         opacity: transitioning ? targetOpacity : 0,
-                        transition: `opacity ${CROSSFADE_MS}ms ease-out`,
+                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-settle)`,
                         willChange: "opacity",
                     }}
                 />
@@ -90,8 +91,9 @@ export function CrossfadeImage({
                     style={{
                         ...imgStyle,
                         opacity: transitioning ? 0 : targetOpacity,
-                        transition: `opacity ${CROSSFADE_MS}ms ease-out`,
-                        willChange: "opacity",
+                        transform: !reduced && transitioning ? "scale(1.025)" : "scale(1)",
+                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-settle), transform ${CROSSFADE_MS}ms var(--ease-settle)`,
+                        willChange: "opacity, transform",
                     }}
                 />
             )}

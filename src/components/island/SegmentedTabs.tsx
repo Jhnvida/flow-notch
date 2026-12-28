@@ -1,7 +1,7 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useRef } from "react";
-import { EASE_SNAP, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
+import { animateSlidingIndicator } from "../../styles/motion";
 import type { IslandTab } from "../../types";
 
 const TABS: { id: IslandTab; label: string }[] = [
@@ -49,46 +49,7 @@ export function SegmentedTabs({ activeTab, onSelect, dimmed = false }: Segmented
             }
 
             indicatorTlRef.current?.kill();
-
-            const dur = motionDuration(ISLAND_MOTION.tabIndicator.duration);
-            const reduced = prefersReducedMotion();
-            const tl = gsap.timeline({ defaults: { overwrite: "auto" } });
-
-            tl.to(
-                indicator,
-                {
-                    x: targetX,
-                    width: targetWidth,
-                    autoAlpha: dimmed ? 0.25 : 1,
-                    duration: dur,
-                    ease: ISLAND_MOTION.tabIndicator.ease,
-                },
-                0,
-            );
-
-            if (!reduced) {
-                tl.to(
-                    indicator,
-                    {
-                        scaleX: 1.07,
-                        scaleY: 0.94,
-                        duration: dur * 0.4,
-                        ease: EASE_SNAP,
-                    },
-                    0,
-                ).to(
-                    indicator,
-                    {
-                        scaleX: 1,
-                        scaleY: 1,
-                        duration: dur * 0.65,
-                        ease: ISLAND_MOTION.tabIndicator.ease,
-                    },
-                    dur * 0.35,
-                );
-            }
-
-            indicatorTlRef.current = tl;
+            indicatorTlRef.current = animateSlidingIndicator(indicator, targetX, targetWidth, dimmed ? 0.25 : 1);
         },
         { scope: containerRef, dependencies: [activeTab, dimmed] },
     );
@@ -135,9 +96,11 @@ export function SegmentedTabs({ activeTab, onSelect, dimmed = false }: Segmented
                         type="button"
                         aria-selected={isActive}
                         onClick={() => onSelect(tab.id)}
-                        className="relative z-10 flex h-6.5 cursor-pointer items-center justify-center rounded-full px-3.5 text-[12px] leading-none font-medium transition-[color,transform] duration-120 outline-none active:scale-[0.95]"
+                        className="relative z-10 flex h-6.5 cursor-pointer items-center justify-center rounded-full px-3.5 text-[12px] leading-none font-medium transition-[color,transform] outline-none active:scale-[0.95]"
                         style={{
                             color: isActive && !dimmed ? "var(--ink-primary)" : "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
                         {tab.label}

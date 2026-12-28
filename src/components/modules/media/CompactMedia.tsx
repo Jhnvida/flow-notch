@@ -43,12 +43,14 @@ export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
                         return (
                             <span
                                 key={idx}
-                                className="block h-0.5 w-full rounded-full transition-[transform,opacity] duration-150 ease-out"
+                                className="block h-0.5 w-full rounded-full transition-[transform,opacity]"
                                 style={{
                                     background: "var(--ink-primary)",
                                     opacity: isPlaying ? 0.88 : 0.28,
                                     transformOrigin: "center center",
                                     transform: `scaleX(${scaleX.toFixed(3)})`,
+                                    transitionDuration: "var(--dur-micro)",
+                                    transitionTimingFunction: "var(--ease-snap)",
                                     willChange: "transform, opacity",
                                 }}
                             />
@@ -85,12 +87,14 @@ export function CompactMedia({ vertical = false, anchor }: CompactMediaProps) {
                     return (
                         <span
                             key={idx}
-                            className="block h-full w-0.5 rounded-full transition-[transform,opacity] duration-150 ease-out"
+                            className="block h-full w-0.5 rounded-full transition-[transform,opacity]"
                             style={{
                                 background: "var(--ink-primary)",
                                 opacity: isPlaying ? 0.88 : 0.28,
                                 transformOrigin: "center center",
                                 transform: `scaleY(${scaleY.toFixed(3)})`,
+                                transitionDuration: "var(--dur-micro)",
+                                transitionTimingFunction: "var(--ease-snap)",
                                 willChange: "transform, opacity",
                             }}
                         />

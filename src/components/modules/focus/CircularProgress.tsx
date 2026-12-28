@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 interface CircularProgressProps {
     progress: number;
@@ -35,13 +35,15 @@ export function CircularProgress({
             />
 
             <div
-                className="absolute inset-0 rounded-full transition-opacity duration-200"
-                style={{
-                    background: `conic-gradient(var(--ink-primary) ${degrees}deg, transparent 0deg)`,
-                    opacity: muted ? 0.35 : 0.92,
-                    WebkitMask: ringMask,
-                    mask: ringMask,
-                }}
+                className="circular-ring-fill absolute inset-0 rounded-full"
+                style={
+                    {
+                        "--ring-deg": `${degrees.toFixed(2)}deg`,
+                        opacity: muted ? 0.35 : 0.92,
+                        WebkitMask: ringMask,
+                        mask: ringMask,
+                    } as CSSProperties
+                }
             />
 
             {children && <div className="relative z-10 flex items-center justify-center">{children}</div>}

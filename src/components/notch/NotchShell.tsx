@@ -3,7 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { PillId } from "../../stores/usePillsStore";
-import { EASE_MORPH, EASE_SNAP, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
+import {
+    EASE_MORPH,
+    EASE_SNAP,
+    getAnchorOffset,
+    getMorphSquash,
+    ISLAND_MOTION,
+    motionDuration,
+    prefersReducedMotion,
+} from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
 
 const EAR_SIZE = 12;
@@ -236,6 +244,7 @@ interface NotchShellProps {
     collapsedHeight: number;
     preventAutoCollapse?: boolean;
     highlightBorder?: boolean;
+    pulseKey?: number;
     backdrop?: ReactNode;
     collapsedContent: ReactNode;
     expandedContent: ReactNode;
@@ -259,6 +268,7 @@ export function NotchShell({
     collapsedHeight,
     preventAutoCollapse = false,
     highlightBorder = false,
+    pulseKey = 0,
     backdrop,
     collapsedContent,
     expandedContent,
@@ -277,9 +287,10 @@ export function NotchShell({
     const hoverTimerRef = useRef<number | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
     const morphTlRef = useRef<gsap.core.Timeline | null>(null);
-    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 18 : 14 });
+    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 18 : 14, x: 0, y: 0 });
     const hasMountedRef = useRef(false);
     const prevExpandedRef = useRef(expanded);
+    const prevPulseKeyRef = useRef(pulseKey);
 
     const [viewport, setViewport] = useState(() => ({
         w: window.innerWidth,
@@ -342,14 +353,20 @@ export function NotchShell({
         w: number,
         h: number,
         r: number,
+        x: number,
+        y: number,
         currentAnchor: AnchorPosition,
         dragging: boolean,
         eStart: boolean,
         eEnd: boolean,
     ) => {
+        const wrapper = wrapperRef.current;
         const body = bodyRef.current;
-        if (!body) return;
+        if (!wrapper || !body) return;
         const m = buildNotchMetrics(currentAnchor, w, h, r, dragging, eStart, eEnd);
+        wrapper.style.width = `${m.boxW}px`;
+        wrapper.style.height = `${m.boxH}px`;
+        wrapper.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         body.style.width = `${m.boxW}px`;
         body.style.height = `${m.boxH}px`;
 
@@ -370,6 +387,22 @@ export function NotchShell({
         }
     };
 
+    useEffect(() => {
+        if (!isDragging) return;
+        const wrapper = wrapperRef.current;
+        if (!wrapper) return;
+        wrapper.style.transform = `translate3d(${pos.x + dragOffset.x}px, ${pos.y + dragOffset.y}px, 0)`;
+    }, [isDragging, pos.x, pos.y, dragOffset.x, dragOffset.y]);
+
+    useEffect(() => {
+        if (pulseKey === prevPulseKeyRef.current) return;
+        prevPulseKeyRef.current = pulseKey;
+        if (!bodyRef.current || prefersReducedMotion()) return;
+        gsap.timeline({ defaults: { overwrite: "auto" } })
+            .to(bodyRef.current, { scaleX: 1.016, scaleY: 1.016, duration: 0.075, ease: EASE_SNAP })
+            .to(bodyRef.current, { scaleX: 1, scaleY: 1, duration: 0.16, ease: EASE_MORPH });
+    }, [pulseKey]);
+
     useGSAP(
         () => {
             const body = bodyRef.current;
@@ -377,13 +410,54 @@ export function NotchShell({
             const expandedEl = expandedLayerRef.current;
             if (!body || !collapsedEl || !expandedEl) return;
 
+            const headerLayer = expandedEl.querySelector('[data-layer="header"]');
+            const bodyLayer = expandedEl.querySelector('[data-layer="body"]');
+            const footerLayer = expandedEl.querySelector('[data-layer="footer"]');
+            const allLayers = [headerLayer, bodyLayer, footerLayer].filter(Boolean);
+            const anchorVec = getAnchorOffset(shapeAnchor);
+
             if (!hasMountedRef.current) {
-                animDimsRef.current = { w: width, h: height, r: targetRadius };
-                applyGeometryToDom(width, height, targetRadius, shapeAnchor, isDragging, earStart, earEnd);
-                gsap.set(collapsedEl, { autoAlpha: expanded ? 0 : 1 });
-                gsap.set(expandedEl, { autoAlpha: expanded ? 1 : 0 });
+                animDimsRef.current = { w: width, h: height, r: targetRadius, x: pos.x, y: pos.y };
+                applyGeometryToDom(
+                    width,
+                    height,
+                    targetRadius,
+                    pos.x,
+                    pos.y,
+                    shapeAnchor,
+                    isDragging,
+                    earStart,
+                    earEnd,
+                );
+                gsap.set(collapsedEl, { autoAlpha: expanded ? 0 : 1, scale: 1 });
+                gsap.set(expandedEl, { autoAlpha: expanded ? 1 : 0, scale: 1 });
+                if (allLayers.length > 0) {
+                    gsap.set(allLayers, { autoAlpha: expanded ? 1 : 0, x: 0, y: 0, scale: 1 });
+                }
                 hasMountedRef.current = true;
                 prevExpandedRef.current = expanded;
+                return;
+            }
+
+            if (isDragging) {
+                animDimsRef.current = {
+                    w: width,
+                    h: height,
+                    r: targetRadius,
+                    x: pos.x + dragOffset.x,
+                    y: pos.y + dragOffset.y,
+                };
+                applyGeometryToDom(
+                    width,
+                    height,
+                    targetRadius,
+                    pos.x + dragOffset.x,
+                    pos.y + dragOffset.y,
+                    shapeAnchor,
+                    true,
+                    earStart,
+                    earEnd,
+                );
                 return;
             }
 
@@ -391,7 +465,7 @@ export function NotchShell({
             prevExpandedRef.current = expanded;
 
             morphTlRef.current?.kill();
-            gsap.killTweensOf([animDimsRef.current, collapsedEl, expandedEl]);
+            gsap.killTweensOf([animDimsRef.current, collapsedEl, expandedEl, ...allLayers]);
 
             const reduced = prefersReducedMotion();
             const tl = gsap.timeline({ defaults: { overwrite: "auto" } });
@@ -400,8 +474,10 @@ export function NotchShell({
                     animDimsRef.current.w,
                     animDimsRef.current.h,
                     animDimsRef.current.r,
+                    animDimsRef.current.x,
+                    animDimsRef.current.y,
                     shapeAnchor,
-                    isDragging,
+                    false,
                     earStart,
                     earEnd,
                 );
@@ -411,22 +487,113 @@ export function NotchShell({
                 const dur = motionDuration(ISLAND_MOTION.shellExpand.duration);
                 tl.to(
                     collapsedEl,
-                    { autoAlpha: 0, duration: motionDuration(0.08), ease: ISLAND_MOTION.layersOut.ease },
+                    {
+                        autoAlpha: 0,
+                        scale: reduced ? 1 : 0.96,
+                        duration: motionDuration(0.075),
+                        ease: ISLAND_MOTION.layersOut.ease,
+                    },
                     0,
-                )
-                    .to(
-                        animDimsRef.current,
+                ).to(
+                    animDimsRef.current,
+                    {
+                        w: width,
+                        h: height,
+                        r: targetRadius,
+                        x: pos.x,
+                        y: pos.y,
+                        duration: dur,
+                        ease: ISLAND_MOTION.shellExpand.ease,
+                        onUpdate: syncShape,
+                    },
+                    0,
+                );
+
+                if (!reduced) {
+                    const squash = getMorphSquash(shapeAnchor, true);
+                    tl.to(
+                        body,
                         {
-                            w: width,
-                            h: height,
-                            r: targetRadius,
-                            duration: dur,
-                            ease: ISLAND_MOTION.shellExpand.ease,
-                            onUpdate: syncShape,
+                            scaleX: squash.scaleX,
+                            scaleY: squash.scaleY,
+                            duration: dur * 0.35,
+                            ease: EASE_SNAP,
                         },
                         0,
-                    )
-                    .fromTo(
+                    ).to(
+                        body,
+                        {
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: dur * 0.72,
+                            ease: EASE_MORPH,
+                        },
+                        dur * 0.3,
+                    );
+                } else {
+                    tl.to(body, { scaleX: 1, scaleY: 1, duration: dur, ease: EASE_SNAP }, 0);
+                }
+
+                if (allLayers.length > 0) {
+                    tl.set(expandedEl, { autoAlpha: 1, scale: 1 }, 0);
+
+                    const animateLayerIn = (
+                        el: Element | null,
+                        offsetX: number,
+                        offsetY: number,
+                        startScale: number,
+                        layerDur: number,
+                        at: number,
+                        ease: gsap.EaseFunction | string,
+                    ) => {
+                        if (!el) return;
+                        const currentOpacity = Number(gsap.getProperty(el, "opacity")) || 0;
+                        const d = motionDuration(layerDur);
+                        if (reduced || currentOpacity > 0.15) {
+                            tl.to(
+                                el,
+                                { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d, ease },
+                                reduced ? 0 : at * 0.5,
+                            );
+                        } else {
+                            tl.fromTo(
+                                el,
+                                { autoAlpha: 0, x: offsetX, y: offsetY, scale: startScale },
+                                { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d, ease },
+                                at,
+                            );
+                        }
+                    };
+
+                    animateLayerIn(
+                        headerLayer,
+                        anchorVec.x * 0.35,
+                        anchorVec.y * 0.35,
+                        0.99,
+                        ISLAND_MOTION.layerHeaderIn.duration,
+                        ISLAND_MOTION.layerHeaderIn.at,
+                        ISLAND_MOTION.layerHeaderIn.ease,
+                    );
+                    animateLayerIn(
+                        bodyLayer,
+                        anchorVec.x,
+                        anchorVec.y,
+                        0.985,
+                        ISLAND_MOTION.layerBodyIn.duration,
+                        ISLAND_MOTION.layerBodyIn.at,
+                        ISLAND_MOTION.layerBodyIn.ease,
+                    );
+                    animateLayerIn(
+                        footerLayer,
+                        anchorVec.x * 0.65,
+                        anchorVec.y * 0.65,
+                        0.99,
+                        ISLAND_MOTION.layerFooterIn.duration,
+                        ISLAND_MOTION.layerFooterIn.at,
+                        ISLAND_MOTION.layerFooterIn.ease,
+                    );
+                } else {
+                    tl.fromTo(
                         expandedEl,
                         { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
                         {
@@ -435,61 +602,120 @@ export function NotchShell({
                             duration: motionDuration(0.2),
                             ease: ISLAND_MOTION.layerBodyIn.ease,
                         },
-                        reduced ? 0 : 0.05,
+                        reduced ? 0 : 0.045,
                     );
+                }
             } else if (!expanded && prevExpanded) {
+                const outDur = motionDuration(ISLAND_MOTION.layersOut.duration);
                 const dur = motionDuration(ISLAND_MOTION.shellCollapse.duration);
+
+                if (allLayers.length > 0) {
+                    tl.to(
+                        allLayers,
+                        {
+                            autoAlpha: 0,
+                            x: reduced ? 0 : anchorVec.x * 0.3,
+                            y: reduced ? 0 : anchorVec.y * 0.3,
+                            duration: outDur,
+                            ease: ISLAND_MOTION.layersOut.ease,
+                        },
+                        0,
+                    ).set(expandedEl, { autoAlpha: 0 }, outDur);
+                } else {
+                    tl.to(expandedEl, { autoAlpha: 0, duration: outDur, ease: ISLAND_MOTION.layersOut.ease }, 0);
+                }
+
                 tl.to(
-                    expandedEl,
-                    { autoAlpha: 0, duration: motionDuration(0.08), ease: ISLAND_MOTION.layersOut.ease },
-                    0,
-                )
-                    .to(
-                        animDimsRef.current,
+                    animDimsRef.current,
+                    {
+                        w: width,
+                        h: height,
+                        r: targetRadius,
+                        x: pos.x,
+                        y: pos.y,
+                        duration: dur,
+                        ease: ISLAND_MOTION.shellCollapse.ease,
+                        onUpdate: syncShape,
+                    },
+                    reduced ? 0 : 0.015,
+                );
+
+                if (!reduced) {
+                    const squash = getMorphSquash(shapeAnchor, false);
+                    tl.to(
+                        body,
                         {
-                            w: width,
-                            h: height,
-                            r: targetRadius,
-                            duration: dur,
-                            ease: ISLAND_MOTION.shellCollapse.ease,
-                            onUpdate: syncShape,
+                            scaleX: squash.scaleX,
+                            scaleY: squash.scaleY,
+                            duration: dur * 0.36,
+                            ease: EASE_SNAP,
                         },
-                        reduced ? 0 : 0.015,
-                    )
-                    .fromTo(
-                        collapsedEl,
-                        { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
+                        0.015,
+                    ).to(
+                        body,
                         {
-                            autoAlpha: 1,
-                            scale: 1,
-                            duration: motionDuration(0.16),
-                            ease: ISLAND_MOTION.layerBodyIn.ease,
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: dur * 0.68,
+                            ease: EASE_MORPH,
                         },
-                        reduced ? 0 : 0.05,
+                        0.015 + dur * 0.32,
                     );
+                } else {
+                    tl.to(body, { scaleX: 1, scaleY: 1, duration: dur, ease: EASE_SNAP }, 0);
+                }
+
+                tl.fromTo(
+                    collapsedEl,
+                    { autoAlpha: 0, scale: reduced ? 1 : 0.96 },
+                    {
+                        autoAlpha: 1,
+                        scale: 1,
+                        duration: motionDuration(0.16),
+                        ease: ISLAND_MOTION.layerBodyIn.ease,
+                    },
+                    reduced ? 0 : 0.055,
+                );
             } else {
                 const dur = motionDuration(ISLAND_MOTION.shellResize.duration);
-                tl.set(collapsedEl, { autoAlpha: expanded ? 0 : 1 }, 0)
-                    .set(expandedEl, { autoAlpha: expanded ? 1 : 0 }, 0)
+                tl.set(collapsedEl, { autoAlpha: expanded ? 0 : 1, scale: 1 }, 0)
+                    .set(expandedEl, { autoAlpha: expanded ? 1 : 0, scale: 1 }, 0)
                     .to(
                         animDimsRef.current,
                         {
                             w: width,
                             h: height,
                             r: targetRadius,
+                            x: pos.x,
+                            y: pos.y,
                             duration: dur,
                             ease: ISLAND_MOTION.shellResize.ease,
                             onUpdate: syncShape,
                         },
                         0,
                     );
+                if (expanded && allLayers.length > 0) {
+                    tl.set(allLayers, { autoAlpha: 1, x: 0, y: 0, scale: 1 }, 0);
+                }
             }
 
+            syncShape();
             morphTlRef.current = tl;
         },
         {
             scope: wrapperRef,
-            dependencies: [expanded, width, height, targetRadius, shapeAnchor, isDragging, earStart, earEnd],
+            dependencies: [
+                expanded,
+                width,
+                height,
+                targetRadius,
+                pos.x,
+                pos.y,
+                shapeAnchor,
+                isDragging,
+                earStart,
+                earEnd,
+            ],
         },
     );
 
@@ -497,6 +723,15 @@ export function NotchShell({
         if (isDragging) return;
         clearTimers();
         if (!expanded) {
+            if (bodyRef.current && !prefersReducedMotion()) {
+                gsap.to(bodyRef.current, {
+                    scaleX: ISLAND_MOTION.hoverBreath.scale,
+                    scaleY: ISLAND_MOTION.hoverBreath.scale,
+                    duration: ISLAND_MOTION.hoverBreath.duration,
+                    ease: ISLAND_MOTION.hoverBreath.ease,
+                    overwrite: "auto",
+                });
+            }
             hoverTimerRef.current = window.setTimeout(() => {
                 onExpand();
             }, HOVER_INTENT_MS);
@@ -506,6 +741,15 @@ export function NotchShell({
     const handleMouseLeave = () => {
         if (isDragging) return;
         clearTimers();
+        if (!expanded && bodyRef.current) {
+            gsap.to(bodyRef.current, {
+                scaleX: 1,
+                scaleY: 1,
+                duration: motionDuration(0.15),
+                ease: ISLAND_MOTION.hoverBreath.ease,
+                overwrite: "auto",
+            });
+        }
         if (expanded && !preventAutoCollapse) {
             collapseTimerRef.current = window.setTimeout(() => {
                 onCollapse();
@@ -544,6 +788,15 @@ export function NotchShell({
             setIsDragging(true);
             clearTimers();
             void invoke("pill_set_dragging", { dragging: true }).catch(() => {});
+            if (bodyRef.current && !prefersReducedMotion()) {
+                gsap.to(bodyRef.current, {
+                    scaleX: ISLAND_MOTION.dragLift.scale,
+                    scaleY: ISLAND_MOTION.dragLift.scale,
+                    duration: ISLAND_MOTION.dragLift.duration,
+                    ease: ISLAND_MOTION.dragLift.ease,
+                    overwrite: "auto",
+                });
+            }
         }
 
         if (origin.active) {
@@ -560,6 +813,8 @@ export function NotchShell({
         } catch {}
 
         if (origin.active) {
+            animDimsRef.current.x = pos.x + dragOffset.x;
+            animDimsRef.current.y = pos.y + dragOffset.y;
             setIsDragging(false);
             setDragOffset({ x: 0, y: 0 });
             void invoke("pill_set_dragging", { dragging: false }).catch(() => {});
@@ -576,8 +831,20 @@ export function NotchShell({
 
             if (bodyRef.current && !prefersReducedMotion()) {
                 gsap.timeline({ defaults: { overwrite: "auto" } })
-                    .to(bodyRef.current, { scale: 0.985, duration: 0.065, ease: EASE_SNAP })
-                    .to(bodyRef.current, { scale: 1, duration: 0.16, ease: EASE_MORPH });
+                    .to(bodyRef.current, {
+                        scaleX: ISLAND_MOTION.landingSquash.scale,
+                        scaleY: ISLAND_MOTION.landingSquash.scale,
+                        duration: ISLAND_MOTION.landingSquash.downDuration,
+                        ease: EASE_SNAP,
+                    })
+                    .to(bodyRef.current, {
+                        scaleX: 1,
+                        scaleY: 1,
+                        duration: ISLAND_MOTION.landingSquash.upDuration,
+                        ease: EASE_MORPH,
+                    });
+            } else if (bodyRef.current) {
+                gsap.set(bodyRef.current, { scaleX: 1, scaleY: 1 });
             }
         }
     };
@@ -596,16 +863,11 @@ export function NotchShell({
     return (
         <div
             ref={wrapperRef}
-            className="fixed"
+            className="fixed top-0 left-0"
             style={{
-                left: pos.x,
-                top: pos.y,
                 width: targetMetrics.boxW,
                 height: targetMetrics.boxH,
-                transform: isDragging ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)` : undefined,
-                transition: isDragging
-                    ? "none"
-                    : "left 220ms cubic-bezier(0.18, 1.02, 0.26, 1), top 220ms cubic-bezier(0.18, 1.02, 0.26, 1)",
+                willChange: "transform",
                 filter: "drop-shadow(var(--notch-drop-shadow))",
                 zIndex: isDragging ? 50 : expanded ? 30 : 20,
             }}
@@ -677,6 +939,7 @@ export function NotchShell({
                         fill="none"
                         stroke={highlightBorder ? "var(--rim-top)" : "var(--rim-base)"}
                         strokeWidth={1.25}
+                        style={{ transition: "stroke var(--dur-fast) var(--ease-snap)" }}
                     />
                 </svg>
             </div>

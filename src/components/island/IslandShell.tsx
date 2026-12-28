@@ -644,21 +644,19 @@ export function IslandShell() {
             } else {
                 const resizeDur = motionDuration(ISLAND_MOTION.shellResize.duration);
                 if (state === "expanded") {
-                    tl.set(compactEl, { autoAlpha: 0 }, 0)
-                        .set(expandedEl, { autoAlpha: 1 }, 0)
-                        .to(
-                            shell,
-                            {
-                                width: dims.width,
-                                height: dims.height,
-                                borderRadius: dims.borderRadius,
-                                scaleX: 1,
-                                scaleY: 1,
-                                duration: resizeDur,
-                                ease: ISLAND_MOTION.shellResize.ease,
-                            },
-                            0,
-                        );
+                    tl.set(compactEl, { autoAlpha: 0 }, 0).set(expandedEl, { autoAlpha: 1 }, 0).to(
+                        shell,
+                        {
+                            width: dims.width,
+                            height: dims.height,
+                            borderRadius: dims.borderRadius,
+                            scaleX: 1,
+                            scaleY: 1,
+                            duration: resizeDur,
+                            ease: ISLAND_MOTION.shellResize.ease,
+                        },
+                        0,
+                    );
                 } else {
                     tl.set(expandedEl, { autoAlpha: 0 }, 0);
                     if (allLayers.length > 0) {
@@ -976,8 +974,12 @@ export function IslandShell() {
         >
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-500 ease-out"
-                style={{ opacity: showAlbumBackdrop ? 1 : 0 }}
+                className="pointer-events-none absolute inset-0 z-0 transition-opacity"
+                style={{
+                    opacity: showAlbumBackdrop ? 1 : 0,
+                    transitionDuration: "var(--dur-smooth)",
+                    transitionTimingFunction: "var(--ease-settle)",
+                }}
             >
                 {mediaThumbnail && (
                     <CrossfadeImage
@@ -1049,18 +1051,24 @@ export function IslandShell() {
                         aria-label={isSettingsOpen ? "Fechar configurações" : "Abrir configurações"}
                         aria-pressed={isSettingsOpen}
                         title={isSettingsOpen ? "Voltar ao módulo" : "Configurações"}
-                        className="absolute right-0 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,border-color,transform] duration-140 outline-none hover:bg-(--surface-hover) active:scale-[0.92]"
+                        className="absolute right-0 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,border-color,transform] outline-none hover:bg-(--surface-hover) active:scale-[0.92]"
                         style={{
                             background: isSettingsOpen ? "var(--surface-elevated)" : "transparent",
                             border: `1px solid ${isSettingsOpen ? "var(--rim-base)" : "transparent"}`,
                             color: isSettingsOpen ? "var(--ink-primary)" : "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
                         <Settings
                             size={14}
                             strokeWidth={1.8}
-                            className="transition-transform duration-200 ease-out"
-                            style={{ transform: isSettingsOpen ? "rotate(45deg)" : "rotate(0deg)" }}
+                            className="transition-transform"
+                            style={{
+                                transform: isSettingsOpen ? "rotate(45deg)" : "rotate(0deg)",
+                                transitionDuration: "var(--dur-base)",
+                                transitionTimingFunction: "var(--ease-morph)",
+                            }}
                         />
                     </button>
                 </div>

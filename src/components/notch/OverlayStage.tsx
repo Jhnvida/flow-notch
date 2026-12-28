@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import gsap from "gsap";
 import { FolderOpen, Music, Settings, Timer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
@@ -13,6 +14,7 @@ import {
     usePillsStore,
 } from "../../stores/usePillsStore";
 import { useShelfStore } from "../../stores/useShelfStore";
+import { ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
 import { CompactFocus } from "../modules/focus/CompactFocus";
 import { FocusModule } from "../modules/focus/FocusModule";
@@ -261,10 +263,38 @@ export function OverlayStage() {
     const isShelfDragOver = useShelfStore((s) => s.isDragOver);
 
     const rectsMapRef = useRef<Partial<Record<PillId, LogicalRect>>>({});
+    const mediaContentRef = useRef<HTMLDivElement>(null);
+    const prevSettingsOpenRef = useRef(isSettingsOpen);
+    const [shelfDropPulse, setShelfDropPulse] = useState(0);
     const [viewport, setViewport] = useState(() => ({
         w: window.innerWidth,
         h: window.innerHeight,
     }));
+
+    useEffect(() => {
+        const prev = prevSettingsOpenRef.current;
+        prevSettingsOpenRef.current = isSettingsOpen;
+        if (prev === isSettingsOpen || !expanded.media || !mediaContentRef.current) return;
+
+        const reduced = prefersReducedMotion();
+        const dir = isSettingsOpen ? 1 : -1;
+        gsap.fromTo(
+            mediaContentRef.current,
+            {
+                autoAlpha: 0,
+                x: reduced ? 0 : dir * 6,
+                y: reduced ? 0 : 2,
+            },
+            {
+                autoAlpha: 1,
+                x: 0,
+                y: 0,
+                duration: motionDuration(ISLAND_MOTION.tabContent.duration),
+                ease: ISLAND_MOTION.tabContent.ease,
+                overwrite: "auto",
+            },
+        );
+    }, [isSettingsOpen, expanded.media]);
 
     useEffect(() => {
         const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -445,6 +475,7 @@ export function OverlayStage() {
                     useShelfStore.getState().setDragOver(false);
                     void useShelfStore.getState().addPaths(payload.paths);
                     usePillsStore.getState().expandPill("shelf");
+                    setShelfDropPulse((n) => n + 1);
                 } else {
                     useShelfStore.getState().setDragOver(false);
                 }
@@ -531,8 +562,12 @@ export function OverlayStage() {
                     backdrop={
                         <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-300 ease-out"
-                            style={{ opacity: showMediaBackdrop ? 1 : 0 }}
+                            className="pointer-events-none absolute inset-0 z-0 transition-opacity"
+                            style={{
+                                opacity: showMediaBackdrop ? 1 : 0,
+                                transitionDuration: "var(--dur-smooth)",
+                                transitionTimingFunction: "var(--ease-settle)",
+                            }}
                         >
                             {mediaThumbnail && (
                                 <div
@@ -563,7 +598,7 @@ export function OverlayStage() {
                     }
                     expandedContent={
                         <div className="flex h-full w-full flex-col">
-                            <div className="mb-2 flex h-6 shrink-0 items-center justify-between">
+                            <div data-layer="header" className="mb-2 flex h-6 shrink-0 items-center justify-between">
                                 <span
                                     className="text-[11px] leading-none font-semibold tracking-[0.01em]"
                                     style={{ color: "var(--ink-secondary)" }}
@@ -576,21 +611,27 @@ export function OverlayStage() {
                                     aria-label={isSettingsOpen ? "Voltar para mídia" : "Abrir configurações"}
                                     aria-pressed={isSettingsOpen}
                                     title={isSettingsOpen ? "Voltar para mídia" : "Configurações"}
-                                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] duration-140 outline-none hover:bg-(--surface-hover) active:scale-[0.92]"
+                                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-[background-color,color,transform] outline-none hover:bg-(--surface-hover) active:scale-[0.92]"
                                     style={{
                                         background: isSettingsOpen ? "var(--surface-elevated)" : "transparent",
                                         color: isSettingsOpen ? "var(--ink-primary)" : "var(--ink-secondary)",
+                                        transitionDuration: "var(--dur-micro)",
+                                        transitionTimingFunction: "var(--ease-snap)",
                                     }}
                                 >
                                     <Settings
                                         size={14}
                                         strokeWidth={1.8}
-                                        className="transition-transform duration-200 ease-out"
-                                        style={{ transform: isSettingsOpen ? "rotate(45deg)" : "rotate(0deg)" }}
+                                        className="transition-transform"
+                                        style={{
+                                            transform: isSettingsOpen ? "rotate(45deg)" : "rotate(0deg)",
+                                            transitionDuration: "var(--dur-base)",
+                                            transitionTimingFunction: "var(--ease-morph)",
+                                        }}
                                     />
                                 </button>
                             </div>
-                            <div className="min-h-0 flex-1">
+                            <div ref={mediaContentRef} className="min-h-0 flex-1">
                                 {isSettingsOpen ? <SettingsModule /> : <MediaModule />}
                             </div>
                         </div>
@@ -612,6 +653,7 @@ export function OverlayStage() {
                     collapsedWidth={shelfCollapsedDims.width}
                     collapsedHeight={shelfCollapsedDims.height}
                     highlightBorder={isShelfDragOver}
+                    pulseKey={shelfDropPulse}
                     onExpand={() => expandPill("shelf")}
                     onCollapse={() => collapsePill("shelf")}
                     onAnchorChange={(a) => handleAnchorChange("shelf", a)}
@@ -619,7 +661,7 @@ export function OverlayStage() {
                     collapsedContent={<CompactShelf vertical={shelfVertical} />}
                     expandedContent={
                         <div className="flex h-full w-full flex-col">
-                            <div className="mb-2 flex h-5 shrink-0 items-center justify-between">
+                            <div data-layer="header" className="mb-2 flex h-5 shrink-0 items-center justify-between">
                                 <span
                                     className="text-[11px] leading-none font-semibold tracking-[0.01em]"
                                     style={{ color: "var(--ink-secondary)" }}
@@ -661,7 +703,7 @@ export function OverlayStage() {
                     }
                     expandedContent={
                         <div className="flex h-full w-full flex-col">
-                            <div className="mb-2 flex h-5 shrink-0 items-center justify-between">
+                            <div data-layer="header" className="mb-2 flex h-5 shrink-0 items-center justify-between">
                                 <span
                                     className="text-[11px] leading-none font-semibold tracking-[0.01em]"
                                     style={{ color: "var(--ink-secondary)" }}

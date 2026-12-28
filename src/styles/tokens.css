@@ -7,6 +7,12 @@
     --surface-subtle: rgba(255, 255, 255, 0.06);
     --surface-hover: rgba(255, 255, 255, 0.17);
 
+    --settings-card: #111113;
+    --settings-control: #1c1c1f;
+    --settings-control-active: #323236;
+    --settings-control-hover: #27272b;
+    --settings-border: #222226;
+
     --rim-top: rgba(255, 255, 255, 0.22);
     --rim-base: rgba(255, 255, 255, 0.08);
     --rim-subtle: rgba(255, 255, 255, 0.07);
@@ -33,6 +39,12 @@
     --surface-subtle: rgba(0, 0, 0, 0.05);
     --surface-hover: rgba(0, 0, 0, 0.08);
 
+    --settings-card: #ebebef;
+    --settings-control: #e1e1e6;
+    --settings-control-active: #ffffff;
+    --settings-control-hover: #d8d8df;
+    --settings-border: #dcdce2;
+
     --rim-top: rgba(0, 0, 0, 0.16);
     --rim-base: rgba(0, 0, 0, 0.09);
     --rim-subtle: rgba(0, 0, 0, 0.07);
@@ -51,10 +63,26 @@
     --notch-drop-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
 }
 
+@property --ring-deg {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+}
+
 :root {
     --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
     --radius-expanded: 18px;
     --radius-inner: 10px;
+
+    --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+    --ease-morph: cubic-bezier(0.18, 1.02, 0.26, 1);
+    --ease-settle: cubic-bezier(0.12, 0.96, 0.22, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 0.9, 0.5);
+
+    --dur-micro: 110ms;
+    --dur-fast: 150ms;
+    --dur-base: 200ms;
+    --dur-smooth: 260ms;
 }
 
 .tabular-nums {
@@ -74,6 +102,29 @@
     backface-visibility: hidden;
 }
 
+.circular-ring-fill {
+    background: conic-gradient(var(--ink-primary) var(--ring-deg), transparent 0deg);
+    transition:
+        --ring-deg 240ms var(--ease-settle),
+        opacity var(--dur-base) var(--ease-settle);
+}
+
+@keyframes recording-pulse {
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.4;
+        transform: scale(0.84);
+    }
+}
+
+.recording-dot {
+    animation: recording-pulse 1.35s ease-in-out infinite;
+}
+
 .shelf-scroll {
     scrollbar-width: none;
 }
@@ -87,4 +138,22 @@ button:focus-visible,
 [role="switch"]:focus-visible {
     outline: 2px solid var(--rim-focus) !important;
     outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --dur-micro: 0.01ms;
+        --dur-fast: 0.01ms;
+        --dur-base: 0.01ms;
+        --dur-smooth: 0.01ms;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

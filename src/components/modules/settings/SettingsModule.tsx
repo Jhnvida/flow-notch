@@ -1,6 +1,9 @@
+import { useGSAP } from "@gsap/react";
 import { invoke } from "@tauri-apps/api/core";
+import gsap from "gsap";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type PillId, type PillsSettings, usePillsStore } from "../../../stores/usePillsStore";
+import { animateSlidingIndicator } from "../../../styles/motion";
 import type { AnchorPosition } from "../../../types";
 import type { ShortcutStatus } from "../../../utils/shortcuts";
 import { ShortcutRecorder } from "./ShortcutRecorder";
@@ -57,22 +60,110 @@ function GlassSwitch({
             aria-label={label}
             data-no-window-drag
             onClick={() => onChange(!checked)}
-            className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-[background-color,border-color] duration-150 outline-none active:scale-[0.96]"
+            className="group relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-[background-color,border-color,transform] outline-none active:scale-[0.96]"
             style={{
-                background: checked ? "var(--btn-primary-bg)" : "var(--surface-subtle)",
-                border: `1px solid ${checked ? "transparent" : "var(--rim-base)"}`,
+                background: checked ? "var(--btn-primary-bg)" : "var(--settings-control)",
+                border: `1px solid ${checked ? "transparent" : "var(--settings-border)"}`,
+                transitionDuration: "var(--dur-fast)",
+                transitionTimingFunction: "var(--ease-snap)",
             }}
         >
             <span
                 aria-hidden="true"
-                className="block h-3.5 w-3.5 rounded-full transition-transform duration-150 ease-out"
+                className="block h-3.5 w-3.5 rounded-full transition-[transform,background-color] group-active:scale-x-110"
                 style={{
                     background: checked ? "var(--btn-primary-fg)" : "var(--ink-secondary)",
                     transform: checked ? "translateX(15px)" : "translateX(0px)",
+                    transitionDuration: "180ms",
+                    transitionTimingFunction: "var(--ease-morph)",
                     willChange: "transform",
                 }}
             />
         </button>
+    );
+}
+
+function ThemeSegmentedControl({
+    value,
+    onChange,
+}: {
+    value: AppSettings["theme"];
+    onChange: (theme: AppSettings["theme"]) => void;
+}) {
+    const groupRef = useRef<HTMLDivElement>(null);
+    const indicatorRef = useRef<HTMLSpanElement>(null);
+    const indicatorTlRef = useRef<gsap.core.Timeline | null>(null);
+    const btnRefs = useRef<Record<AppSettings["theme"], HTMLButtonElement | null>>({
+        smoked: null,
+        crystal: null,
+        system: null,
+    });
+    const initRef = useRef(false);
+
+    useGSAP(
+        () => {
+            const ind = indicatorRef.current;
+            const btn = btnRefs.current[value];
+            if (!ind || !btn) return;
+            if (!initRef.current) {
+                gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, scaleX: 1, scaleY: 1, autoAlpha: 1 });
+                initRef.current = true;
+                return;
+            }
+            indicatorTlRef.current?.kill();
+            indicatorTlRef.current = animateSlidingIndicator(ind, btn.offsetLeft, btn.offsetWidth, 1);
+        },
+        { scope: groupRef, dependencies: [value] },
+    );
+
+    useGSAP(
+        () => () => {
+            indicatorTlRef.current?.kill();
+            initRef.current = false;
+        },
+        { scope: groupRef },
+    );
+
+    return (
+        <div
+            ref={groupRef}
+            className="relative inline-flex h-6.5 items-center rounded-[7px] p-0.5"
+            style={{
+                background: "var(--settings-control)",
+            }}
+        >
+            <span
+                ref={indicatorRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[5px]"
+                style={{
+                    background: "var(--settings-control-active)",
+                    willChange: "transform, width",
+                }}
+            />
+            {THEME_OPTIONS.map((opt) => {
+                const active = value === opt.id;
+                return (
+                    <button
+                        key={opt.id}
+                        ref={(el) => {
+                            btnRefs.current[opt.id] = el;
+                        }}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChange(opt.id)}
+                        className="relative z-10 h-5 cursor-pointer rounded-[5px] px-2 text-[11px] leading-none font-medium transition-[color,transform] outline-none active:scale-[0.95]"
+                        style={{
+                            color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
+                        }}
+                    >
+                        {opt.label}
+                    </button>
+                );
+            })}
+        </div>
     );
 }
 
@@ -89,7 +180,8 @@ function OpacitySlider({
     const [dragging, setDragging] = useState(false);
 
     const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, value));
-    const pct = ((clamped - MIN_OPACITY) / (MAX_OPACITY - MIN_OPACITY)) * 100;
+    const ratio = (clamped - MIN_OPACITY) / (MAX_OPACITY - MIN_OPACITY);
+    const pct = ratio * 100;
     const displayPct = Math.round(clamped * 100);
 
     const computeOpacity = (clientX: number): number => {
@@ -154,25 +246,34 @@ function OpacitySlider({
                 className="group flex h-6 w-28 cursor-pointer items-center rounded-full"
             >
                 <div
-                    className="relative h-1 w-full rounded-full transition-[height] duration-140 group-hover:h-1.25"
-                    style={{ background: "var(--surface-elevated)" }}
+                    className="relative h-1 w-full rounded-full transition-[height] group-hover:h-1.25"
+                    style={{
+                        background: "var(--surface-elevated)",
+                        transitionDuration: "var(--dur-fast)",
+                        transitionTimingFunction: "var(--ease-snap)",
+                    }}
                 >
                     <div
-                        className="h-full rounded-full"
+                        className="h-full w-full rounded-full"
                         style={{
-                            width: `${pct}%`,
                             background: "var(--ink-primary)",
+                            transformOrigin: "left center",
+                            transform: `scaleX(${ratio.toFixed(4)})`,
+                            transition: dragging ? "none" : "transform var(--dur-micro) var(--ease-snap)",
+                            willChange: "transform",
                         }}
                     />
                     <span
                         aria-hidden="true"
-                        className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-140 ${
-                            dragging ? "scale-110" : "scale-100"
+                        className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
+                            dragging ? "scale-115" : "scale-100 group-hover:scale-105"
                         }`}
                         style={{
                             left: `${pct}%`,
                             background: "var(--ink-primary)",
                             boxShadow: "0 1px 4px rgba(0, 0, 0, 0.45)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     />
                 </div>
@@ -281,8 +382,8 @@ export function SettingsModule() {
                 <div
                     className="flex flex-col rounded-[10px]"
                     style={{
-                        background: "var(--surface-subtle)",
-                        border: "1px solid var(--rim-subtle)",
+                        background: "var(--settings-card)",
+                        border: "1px solid var(--settings-border)",
                     }}
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
@@ -300,11 +401,14 @@ export function SettingsModule() {
                                         disabled={isLastActive}
                                         aria-pressed={active}
                                         onClick={() => handleTogglePill(pill.id)}
-                                        className="h-6.5 cursor-pointer rounded-[6px] px-2 text-[11px] leading-none font-medium transition-[background-color,color,border-color,opacity] duration-140 outline-none disabled:cursor-default disabled:opacity-75"
+                                        className="h-6.5 cursor-pointer rounded-[6px] px-2 text-[11px] leading-none font-medium transition-[background-color,color,opacity,transform] outline-none enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.95] disabled:cursor-default disabled:opacity-75"
                                         style={{
-                                            background: active ? "var(--surface-elevated)" : "transparent",
-                                            border: `1px solid ${active ? "var(--rim-base)" : "var(--rim-subtle)"}`,
+                                            background: active
+                                                ? "var(--settings-control-active)"
+                                                : "var(--settings-control)",
                                             color: active ? "var(--ink-primary)" : "var(--ink-tertiary)",
+                                            transitionDuration: "var(--dur-micro)",
+                                            transitionTimingFunction: "var(--ease-snap)",
                                         }}
                                     >
                                         {pill.label}
@@ -316,42 +420,17 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--rim-subtle)" }}
+                        style={{ borderColor: "var(--settings-border)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Tema
                         </span>
-                        <div
-                            className="inline-flex h-6.5 items-center rounded-[7px] p-0.5"
-                            style={{
-                                background: "var(--surface-subtle)",
-                                border: "1px solid var(--rim-base)",
-                            }}
-                        >
-                            {THEME_OPTIONS.map((opt) => {
-                                const active = settings.theme === opt.id;
-                                return (
-                                    <button
-                                        key={opt.id}
-                                        type="button"
-                                        aria-pressed={active}
-                                        onClick={() => persistPatch({ theme: opt.id })}
-                                        className="h-5 cursor-pointer rounded-[5px] px-2 text-[11px] leading-none font-medium transition-[background-color,color] duration-120 outline-none"
-                                        style={{
-                                            background: active ? "var(--surface-elevated)" : "transparent",
-                                            color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                                        }}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        <ThemeSegmentedControl value={settings.theme} onChange={(theme) => persistPatch({ theme })} />
                     </div>
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--rim-subtle)" }}
+                        style={{ borderColor: "var(--settings-border)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Opacidade
@@ -368,7 +447,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--rim-subtle)" }}
+                        style={{ borderColor: "var(--settings-border)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Monitor
@@ -382,11 +461,12 @@ export function SettingsModule() {
                                     ? "Clique para alternar entre os monitores"
                                     : (currentMonitor?.label ?? "Monitor principal")
                             }
-                            className="h-6.5 max-w-44 truncate rounded-[6px] px-2.5 text-[11px] font-medium transition-[background-color,transform] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.97] disabled:opacity-75"
+                            className="h-6.5 max-w-44 truncate rounded-[6px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
                             style={{
-                                background: "var(--surface-elevated)",
-                                border: "1px solid var(--rim-subtle)",
+                                background: "var(--settings-control)",
                                 color: "var(--ink-primary)",
+                                transitionDuration: "var(--dur-micro)",
+                                transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
                             {monitorShortLabel}
@@ -403,8 +483,8 @@ export function SettingsModule() {
                 <div
                     className="flex flex-col rounded-[10px]"
                     style={{
-                        background: "var(--surface-subtle)",
-                        border: "1px solid var(--rim-subtle)",
+                        background: "var(--settings-card)",
+                        border: "1px solid var(--settings-border)",
                     }}
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
@@ -420,7 +500,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
-                        style={{ borderColor: "var(--rim-subtle)" }}
+                        style={{ borderColor: "var(--settings-border)" }}
                     >
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Iniciar com o Windows
@@ -434,7 +514,7 @@ export function SettingsModule() {
 
                     <div
                         className="flex min-h-9 flex-col justify-center gap-1 border-t px-3 py-1.5"
-                        style={{ borderColor: "var(--rim-subtle)" }}
+                        style={{ borderColor: "var(--settings-border)" }}
                     >
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>

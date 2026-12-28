@@ -2,7 +2,7 @@ import gsap from "gsap";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
-import { EASE_MORPH, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { EASE_MORPH, EASE_SETTLE, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 import { CrossfadeImage } from "../../ui/CrossfadeImage";
 
 const SEEK_STEP_SECS = 5;
@@ -29,10 +29,17 @@ export function MediaModule() {
     const playIconRef = useRef<HTMLSpanElement>(null);
     const prevIconRef = useRef<HTMLSpanElement>(null);
     const nextIconRef = useRef<HTMLSpanElement>(null);
+    const metaRef = useRef<HTMLDivElement>(null);
+    const playInitRef = useRef(false);
+    const prevTrackKeyRef = useRef(`${title}::${artist}`);
     const [displayPos, setDisplayPos] = useState(positionSecs);
     const [isDragging, setIsDragging] = useState(false);
 
     useEffect(() => {
+        if (!playInitRef.current) {
+            playInitRef.current = true;
+            return;
+        }
         if (!playIconRef.current) return;
         const reduced = prefersReducedMotion();
         if (reduced) {
@@ -46,14 +53,34 @@ export function MediaModule() {
         gsap.timeline({ defaults: { overwrite: "auto" } })
             .fromTo(
                 playIconRef.current,
-                { scale: 0.82, autoAlpha: 0.65 },
-                { scale: 1.05, autoAlpha: 1, duration: 0.085, ease: EASE_SNAP },
+                { scale: 0.84, autoAlpha: 0.65 },
+                { scale: 1.04, autoAlpha: 1, duration: 0.08, ease: EASE_SNAP },
             )
             .to(playIconRef.current, { scale: 1, duration: 0.09, ease: EASE_MORPH });
     }, [isPlaying]);
 
+    useEffect(() => {
+        const key = `${title}::${artist}`;
+        if (key === prevTrackKeyRef.current) return;
+        prevTrackKeyRef.current = key;
+        if (!metaRef.current || !hasSession) return;
+        const reduced = prefersReducedMotion();
+        gsap.fromTo(
+            metaRef.current,
+            { autoAlpha: 0.45, y: reduced ? 0 : 3 },
+            {
+                autoAlpha: 1,
+                y: 0,
+                duration: motionDuration(0.16),
+                ease: EASE_SETTLE,
+                overwrite: "auto",
+            },
+        );
+    }, [title, artist, hasSession]);
+
     const kickSkip = (el: HTMLSpanElement | null, dir: -1 | 1) => {
         if (!el || prefersReducedMotion()) return;
+        gsap.killTweensOf(el);
         gsap.timeline({ defaults: { overwrite: "auto" } })
             .to(el, { x: dir * 2.5, duration: 0.055, ease: EASE_SNAP })
             .to(el, { x: 0, duration: 0.11, ease: EASE_MORPH });
@@ -77,7 +104,8 @@ export function MediaModule() {
     }, [hasSession, isPlaying, isDragging, positionSecs, durationSecs, lastUpdatedMs]);
 
     const seekable = hasSession && canSeek && durationSecs > 0;
-    const progressPct = durationSecs > 0 ? Math.min(100, Math.max(0, (displayPos / durationSecs) * 100)) : 0;
+    const progressRatio = durationSecs > 0 ? Math.min(1, Math.max(0, displayPos / durationSecs)) : 0;
+    const progressPct = progressRatio * 100;
 
     const computeSeekSecs = (clientX: number): number => {
         const el = trackRef.current;
@@ -156,7 +184,7 @@ export function MediaModule() {
                     </div>
                 )}
 
-                <div className="flex min-w-0 flex-1 flex-col justify-center">
+                <div ref={metaRef} className="flex min-w-0 flex-1 flex-col justify-center">
                     <p
                         className="truncate text-[14px] leading-tight font-semibold tracking-[-0.015em]"
                         style={{ color: "var(--ink-primary)" }}
@@ -195,20 +223,27 @@ export function MediaModule() {
                         }}
                     >
                         <div
-                            className="relative h-0.75 w-full rounded-full transition-[height] duration-140 group-hover:h-1.25"
-                            style={{ background: "var(--surface-elevated)" }}
+                            className="relative h-0.75 w-full rounded-full transition-[height] group-hover:h-1.25"
+                            style={{
+                                background: "var(--surface-elevated)",
+                                transitionDuration: "var(--dur-fast)",
+                                transitionTimingFunction: "var(--ease-snap)",
+                            }}
                         >
                             <div
-                                className="h-full rounded-full"
+                                className="h-full w-full rounded-full"
                                 style={{
-                                    width: `${progressPct}%`,
                                     background: "var(--ink-primary)",
+                                    transformOrigin: "left center",
+                                    transform: `scaleX(${progressRatio.toFixed(4)})`,
+                                    transition: isDragging ? "none" : "transform 300ms var(--ease-settle)",
+                                    willChange: "transform",
                                 }}
                             />
                             {seekable && (
                                 <span
                                     aria-hidden="true"
-                                    className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-140 ${
+                                    className={`pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
                                         isDragging
                                             ? "scale-110"
                                             : "scale-0 group-hover:scale-100 group-focus-visible:scale-100"
@@ -217,6 +252,8 @@ export function MediaModule() {
                                         left: `${progressPct}%`,
                                         background: "var(--ink-primary)",
                                         boxShadow: "0 1px 4px rgba(0, 0, 0, 0.4)",
+                                        transitionDuration: "var(--dur-fast)",
+                                        transitionTimingFunction: "var(--ease-snap)",
                                     }}
                                 />
                             )}
@@ -237,8 +274,12 @@ export function MediaModule() {
                             previous();
                         }}
                         aria-label="Faixa anterior"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
-                        style={{ color: "var(--ink-secondary)" }}
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        style={{
+                            color: "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
+                        }}
                     >
                         <span ref={prevIconRef} className="inline-flex items-center justify-center">
                             <SkipBack size={14} strokeWidth={1.7} />
@@ -250,10 +291,12 @@ export function MediaModule() {
                         disabled={!hasSession}
                         onClick={playPause}
                         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-60"
                         style={{
                             background: "var(--btn-primary-bg)",
                             color: "var(--btn-primary-fg)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
                         <span ref={playIconRef} className="inline-flex items-center justify-center">
@@ -273,8 +316,12 @@ export function MediaModule() {
                             next();
                         }}
                         aria-label="Próxima faixa"
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-120 outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
-                        style={{ color: "var(--ink-secondary)" }}
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-hover) enabled:active:scale-[0.92] disabled:opacity-40"
+                        style={{
+                            color: "var(--ink-secondary)",
+                            transitionDuration: "var(--dur-micro)",
+                            transitionTimingFunction: "var(--ease-snap)",
+                        }}
                     >
                         <span ref={nextIconRef} className="inline-flex items-center justify-center">
                             <SkipForward size={14} strokeWidth={1.7} />
