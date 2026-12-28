@@ -28,13 +28,18 @@ interface MonitorInfo {
     isPrimary: boolean;
 }
 
-const THEME_OPTIONS: { id: AppSettings["theme"]; label: string }[] = [
+const THEME_OPTIONS: readonly { id: AppSettings["theme"]; label: string }[] = [
     { id: "smoked", label: "Preto" },
     { id: "crystal", label: "Claro" },
     { id: "system", label: "Sistema" },
 ];
 
-const PILL_TOGGLES: { id: PillId; label: string }[] = [
+const BOOL_OPTIONS: readonly { id: "off" | "on"; label: string }[] = [
+    { id: "off", label: "Desligado" },
+    { id: "on", label: "Ligado" },
+];
+
+const PILL_TOGGLES: readonly { id: PillId; label: string }[] = [
     { id: "media", label: "Mídia" },
     { id: "shelf", label: "Arquivos" },
     { id: "focus", label: "Foco" },
@@ -43,61 +48,21 @@ const PILL_TOGGLES: { id: PillId; label: string }[] = [
 const MIN_OPACITY = 0.45;
 const MAX_OPACITY = 1.0;
 
-function GlassSwitch({
-    checked,
-    onChange,
-    label,
-}: {
-    checked: boolean;
-    onChange: (next: boolean) => void;
-    label: string;
-}) {
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            aria-label={label}
-            data-no-window-drag
-            onClick={() => onChange(!checked)}
-            className="group relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-[background-color,border-color,transform] outline-none active:scale-[0.96]"
-            style={{
-                background: checked ? "var(--btn-primary-bg)" : "var(--settings-control)",
-                border: `1px solid ${checked ? "transparent" : "var(--settings-border)"}`,
-                transitionDuration: "var(--dur-fast)",
-                transitionTimingFunction: "var(--ease-snap)",
-            }}
-        >
-            <span
-                aria-hidden="true"
-                className="block h-3.5 w-3.5 rounded-full transition-[transform,background-color] group-active:scale-x-110"
-                style={{
-                    background: checked ? "var(--btn-primary-fg)" : "var(--ink-secondary)",
-                    transform: checked ? "translateX(15px)" : "translateX(0px)",
-                    transitionDuration: "180ms",
-                    transitionTimingFunction: "var(--ease-morph)",
-                    willChange: "transform",
-                }}
-            />
-        </button>
-    );
-}
-
-function ThemeSegmentedControl({
+function SegmentedControl<T extends string>({
+    options,
     value,
     onChange,
+    ariaLabel,
 }: {
-    value: AppSettings["theme"];
-    onChange: (theme: AppSettings["theme"]) => void;
+    options: readonly { id: T; label: string }[];
+    value: T;
+    onChange: (next: T) => void;
+    ariaLabel: string;
 }) {
     const groupRef = useRef<HTMLDivElement>(null);
     const indicatorRef = useRef<HTMLSpanElement>(null);
     const indicatorTlRef = useRef<gsap.core.Timeline | null>(null);
-    const btnRefs = useRef<Record<AppSettings["theme"], HTMLButtonElement | null>>({
-        smoked: null,
-        crystal: null,
-        system: null,
-    });
+    const btnRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
     const initRef = useRef(false);
 
     useGSAP(
@@ -127,8 +92,12 @@ function ThemeSegmentedControl({
     return (
         <div
             ref={groupRef}
-            className="relative inline-flex h-6.5 items-center rounded-[7px] p-0.5"
+            role="group"
+            aria-label={ariaLabel}
+            data-no-window-drag
+            className="relative grid h-6.5 w-[172px] shrink-0 items-center rounded-[7px] p-0.5"
             style={{
+                gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
                 background: "var(--settings-control)",
             }}
         >
@@ -141,7 +110,7 @@ function ThemeSegmentedControl({
                     willChange: "transform, width",
                 }}
             />
-            {THEME_OPTIONS.map((opt) => {
+            {options.map((opt) => {
                 const active = value === opt.id;
                 return (
                     <button
@@ -152,7 +121,7 @@ function ThemeSegmentedControl({
                         type="button"
                         aria-pressed={active}
                         onClick={() => onChange(opt.id)}
-                        className="relative z-10 h-5 cursor-pointer rounded-[5px] px-2 text-[11px] leading-none font-medium transition-[color,transform] outline-none active:scale-[0.95]"
+                        className="relative z-10 flex h-5 w-full cursor-pointer items-center justify-center rounded-[5px] text-[11px] leading-none font-medium transition-[color,transform] outline-none active:scale-[0.95]"
                         style={{
                             color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",
@@ -167,7 +136,7 @@ function ThemeSegmentedControl({
     );
 }
 
-function OpacitySlider({
+function OpacityBar({
     value,
     onPreview,
     onCommit,
@@ -181,15 +150,14 @@ function OpacitySlider({
 
     const clamped = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, value));
     const ratio = (clamped - MIN_OPACITY) / (MAX_OPACITY - MIN_OPACITY);
-    const pct = ratio * 100;
     const displayPct = Math.round(clamped * 100);
 
     const computeOpacity = (clientX: number): number => {
         const el = trackRef.current;
         if (!el) return clamped;
         const rect = el.getBoundingClientRect();
-        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-        const raw = MIN_OPACITY + ratio * (MAX_OPACITY - MIN_OPACITY);
+        const r = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        const raw = MIN_OPACITY + r * (MAX_OPACITY - MIN_OPACITY);
         return Math.round(raw * 100) / 100;
     };
 
@@ -228,60 +196,38 @@ function OpacitySlider({
     };
 
     return (
-        <div className="flex items-center gap-2.5" data-no-window-drag>
+        <div
+            ref={trackRef}
+            data-no-window-drag
+            role="slider"
+            tabIndex={0}
+            aria-label="Opacidade das pílulas"
+            aria-valuemin={Math.round(MIN_OPACITY * 100)}
+            aria-valuemax={100}
+            aria-valuenow={displayPct}
+            aria-valuetext={`${displayPct}%`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onKeyDown={handleKeyDown}
+            className="relative flex h-6.5 w-[172px] shrink-0 cursor-ew-resize items-center justify-end overflow-hidden rounded-[7px] px-2.5 select-none"
+            style={{ background: "var(--settings-control)" }}
+        >
             <div
-                ref={trackRef}
-                role="slider"
-                tabIndex={0}
-                aria-label="Opacidade das pílulas"
-                aria-valuemin={Math.round(MIN_OPACITY * 100)}
-                aria-valuemax={100}
-                aria-valuenow={displayPct}
-                aria-valuetext={`${displayPct}%`}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                onKeyDown={handleKeyDown}
-                className="group flex h-6 w-28 cursor-pointer items-center rounded-full"
-            >
-                <div
-                    className="relative h-1 w-full rounded-full transition-[height] group-hover:h-1.25"
-                    style={{
-                        background: "var(--surface-elevated)",
-                        transitionDuration: "var(--dur-fast)",
-                        transitionTimingFunction: "var(--ease-snap)",
-                    }}
-                >
-                    <div
-                        className="h-full w-full rounded-full"
-                        style={{
-                            background: "var(--ink-primary)",
-                            transformOrigin: "left center",
-                            transform: `scaleX(${ratio.toFixed(4)})`,
-                            transition: dragging ? "none" : "transform var(--dur-micro) var(--ease-snap)",
-                            willChange: "transform",
-                        }}
-                    />
-                    <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
-                            dragging ? "scale-115" : "scale-100 group-hover:scale-105"
-                        }`}
-                        style={{
-                            left: `${pct}%`,
-                            background: "var(--ink-primary)",
-                            boxShadow: "0 1px 4px rgba(0, 0, 0, 0.45)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
-                    />
-                </div>
-            </div>
-
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-full rounded-[7px]"
+                style={{
+                    background: "var(--settings-control-active)",
+                    transformOrigin: "left center",
+                    transform: `scaleX(${Math.max(0.06, ratio).toFixed(4)})`,
+                    transition: dragging ? "none" : "transform var(--dur-micro) var(--ease-snap)",
+                    willChange: "transform",
+                }}
+            />
             <span
-                className="w-8 text-right tabular-nums text-[11px] font-medium"
-                style={{ color: "var(--ink-secondary)" }}
+                className="relative z-10 tabular-nums text-[11px] leading-none font-medium"
+                style={{ color: "var(--ink-primary)" }}
             >
                 {displayPct}%
             </span>
@@ -390,7 +336,10 @@ export function SettingsModule() {
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Pílulas ativas
                         </span>
-                        <div className="inline-flex items-center gap-1">
+                        <div
+                            className="grid h-6.5 w-[172px] shrink-0 grid-cols-3 items-center gap-0.5 rounded-[7px] p-0.5"
+                            style={{ background: "var(--settings-control)" }}
+                        >
                             {PILL_TOGGLES.map((pill) => {
                                 const active = settings.pills[pill.id].enabled;
                                 const isLastActive = active && enabledCount <= 1;
@@ -401,12 +350,10 @@ export function SettingsModule() {
                                         disabled={isLastActive}
                                         aria-pressed={active}
                                         onClick={() => handleTogglePill(pill.id)}
-                                        className="h-6.5 cursor-pointer rounded-[6px] px-2 text-[11px] leading-none font-medium transition-[background-color,color,opacity,transform] outline-none enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.95] disabled:cursor-default disabled:opacity-75"
+                                        className="flex h-5 w-full cursor-pointer items-center justify-center rounded-[5px] text-[11px] leading-none font-medium transition-[background-color,color,opacity,transform] outline-none enabled:active:scale-[0.95] disabled:cursor-default disabled:opacity-75"
                                         style={{
-                                            background: active
-                                                ? "var(--settings-control-active)"
-                                                : "var(--settings-control)",
-                                            color: active ? "var(--ink-primary)" : "var(--ink-tertiary)",
+                                            background: active ? "var(--settings-control-active)" : "transparent",
+                                            color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
                                             transitionDuration: "var(--dur-micro)",
                                             transitionTimingFunction: "var(--ease-snap)",
                                         }}
@@ -425,7 +372,12 @@ export function SettingsModule() {
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Tema
                         </span>
-                        <ThemeSegmentedControl value={settings.theme} onChange={(theme) => persistPatch({ theme })} />
+                        <SegmentedControl
+                            options={THEME_OPTIONS}
+                            value={settings.theme}
+                            onChange={(theme) => persistPatch({ theme })}
+                            ariaLabel="Tema da interface"
+                        />
                     </div>
 
                     <div
@@ -435,7 +387,7 @@ export function SettingsModule() {
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Opacidade
                         </span>
-                        <OpacitySlider
+                        <OpacityBar
                             value={settings.opacity ?? 1}
                             onPreview={(next) => {
                                 usePillsStore.getState().setOpacity(next);
@@ -461,7 +413,7 @@ export function SettingsModule() {
                                     ? "Clique para alternar entre os monitores"
                                     : (currentMonitor?.label ?? "Monitor principal")
                             }
-                            className="h-6.5 max-w-44 truncate rounded-[6px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
+                            className="flex h-6.5 w-[172px] shrink-0 items-center justify-center truncate rounded-[7px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--settings-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
                             style={{
                                 background: "var(--settings-control)",
                                 color: "var(--ink-primary)",
@@ -469,7 +421,7 @@ export function SettingsModule() {
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            {monitorShortLabel}
+                            <span className="truncate">{monitorShortLabel}</span>
                         </button>
                     </div>
                 </div>
@@ -489,12 +441,13 @@ export function SettingsModule() {
                 >
                     <div className="flex h-9 items-center justify-between gap-2 px-3">
                         <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
-                            Manter visível em tela cheia
+                            Visível em tela cheia
                         </span>
-                        <GlassSwitch
-                            checked={keepVisibleFullscreen}
-                            onChange={(keepVisible) => persistPatch({ autoHideFullscreen: !keepVisible })}
-                            label="Manter visível em tela cheia"
+                        <SegmentedControl
+                            options={BOOL_OPTIONS}
+                            value={keepVisibleFullscreen ? "on" : "off"}
+                            onChange={(v) => persistPatch({ autoHideFullscreen: v !== "on" })}
+                            ariaLabel="Manter visível em tela cheia"
                         />
                     </div>
 
@@ -502,13 +455,14 @@ export function SettingsModule() {
                         className="flex h-9 items-center justify-between gap-2 border-t px-3"
                         style={{ borderColor: "var(--settings-border)" }}
                     >
-                        <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
+                        <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Iniciar com o Windows
                         </span>
-                        <GlassSwitch
-                            checked={settings.autostart}
-                            onChange={(autostart) => persistPatch({ autostart })}
-                            label="Iniciar com o Windows"
+                        <SegmentedControl
+                            options={BOOL_OPTIONS}
+                            value={settings.autostart ? "on" : "off"}
+                            onChange={(v) => persistPatch({ autostart: v === "on" })}
+                            ariaLabel="Iniciar com o Windows"
                         />
                     </div>
 

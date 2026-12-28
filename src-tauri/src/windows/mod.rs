@@ -199,6 +199,7 @@ pub fn start_click_through_watcher(
         };
         let hwnd = HWND(raw_hwnd.0);
         let mut was_inside = false;
+        let mut was_lbutton_down = false;
 
         loop {
             if dragging_state.load(Ordering::Relaxed) {
@@ -231,7 +232,11 @@ pub fn start_click_through_watcher(
                     .unwrap_or_default();
 
                 let mut raw_inside = false;
+                let mut has_tray_menu = false;
                 for r in &rects {
+                    if r.id == "tray-menu" {
+                        has_tray_menu = true;
+                    }
                     let pad = if is_lbutton && r.id == "shelf" {
                         22.0
                     } else {
@@ -246,6 +251,11 @@ pub fn start_click_through_watcher(
                         break;
                     }
                 }
+
+                if has_tray_menu && !raw_inside && is_lbutton && !was_lbutton_down {
+                    let _ = window.emit("tray://context-menu-dismiss", ());
+                }
+                was_lbutton_down = is_lbutton;
 
                 let is_inside = raw_inside || (was_inside && is_lbutton);
 

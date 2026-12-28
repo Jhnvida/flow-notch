@@ -149,7 +149,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
     const tokens = recording ? (heldModifiers.length > 0 ? heldModifiers : []) : formatShortcutParts(configured);
 
     return (
-        <div className="flex items-center gap-1.5" data-no-window-drag>
+        <div className="flex w-[172px] shrink-0 items-center gap-1" data-no-window-drag>
             <button
                 type="button"
                 disabled={busy}
@@ -159,7 +159,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                         ? "Pressione a combinação desejada ou Esc para cancelar"
                         : "Clique para alterar o atalho global"
                 }
-                className="flex h-6.5 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.96] disabled:opacity-50"
+                className="flex h-6.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.96] disabled:opacity-50"
                 style={{
                     background: recording ? "var(--settings-control-active)" : "var(--settings-control)",
                     color: "var(--ink-primary)",
@@ -208,7 +208,7 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                     onClick={() => void handleReset()}
                     title={`Restaurar padrão (${DEFAULT_GLOBAL_SHORTCUT})`}
                     aria-label="Restaurar atalho padrão"
-                    className="flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-[6px] transition-[background-color,color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.93] disabled:opacity-40"
+                    className="flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-[7px] transition-[background-color,color,transform] outline-none hover:bg-(--settings-control-hover) active:scale-[0.93] disabled:opacity-40"
                     style={{
                         background: "var(--settings-control)",
                         color: "var(--ink-secondary)",

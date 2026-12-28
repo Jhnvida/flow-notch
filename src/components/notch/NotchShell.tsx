@@ -177,7 +177,7 @@ function computeBoxPosition(
         y = Math.max(0, (viewportH - boxH) / 2);
     }
 
-    return { x, y };
+    return { x: Math.round(x), y: Math.round(y) };
 }
 
 function findNearestAnchor(clientX: number, clientY: number, viewportW: number, viewportH: number): AnchorPosition {
@@ -599,6 +599,7 @@ export function NotchShell({
                         {
                             autoAlpha: 1,
                             scale: 1,
+                            clearProps: "transform",
                             duration: motionDuration(0.2),
                             ease: ISLAND_MOTION.layerBodyIn.ease,
                         },

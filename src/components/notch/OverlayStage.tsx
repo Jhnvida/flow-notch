@@ -24,6 +24,7 @@ import { SettingsModule } from "../modules/settings/SettingsModule";
 import { ShelfModule } from "../modules/shelf/ShelfModule";
 import { CrossfadeImage } from "../ui/CrossfadeImage";
 import { getNotchBoxDimensions, type LogicalRect, NotchShell } from "./NotchShell";
+import { computeTrayMenuRect, TrayContextMenu, type TrayMenuState } from "./TrayContextMenu";
 
 const CLUSTER_GAP = 3;
 const PILL_ORDER: PillId[] = ["media", "shelf", "focus"];
@@ -91,12 +92,12 @@ function computeClusterSlots(
 
         if (anchor === "center-left" || anchor === "center-right") {
             const totalH = items.reduce((acc, it) => acc + it.boxH, 0) + Math.max(0, items.length - 1) * CLUSTER_GAP;
-            let cursorY = Math.max(0, (viewportH - totalH) / 2);
+            let cursorY = Math.round(Math.max(0, (viewportH - totalH) / 2));
             for (const it of items) {
-                const x = anchor === "center-left" ? 0 : Math.max(0, viewportW - it.boxW);
+                const x = anchor === "center-left" ? 0 : Math.round(Math.max(0, viewportW - it.boxW));
                 result[it.id] = {
                     x,
-                    y: cursorY,
+                    y: Math.round(cursorY),
                     visualAnchor: it.visualAnchor,
                     earStart: it.earStart,
                     earEnd: it.earEnd,
@@ -106,9 +107,9 @@ function computeClusterSlots(
         } else if (anchor === "top-left" || anchor === "bottom-left") {
             let cursorX = 0;
             for (const it of items) {
-                const y = anchor.startsWith("top-") ? 0 : Math.max(0, viewportH - it.boxH);
+                const y = anchor.startsWith("top-") ? 0 : Math.round(Math.max(0, viewportH - it.boxH));
                 result[it.id] = {
-                    x: cursorX,
+                    x: Math.round(cursorX),
                     y,
                     visualAnchor: it.visualAnchor,
                     earStart: it.earStart,
@@ -119,8 +120,8 @@ function computeClusterSlots(
         } else if (anchor === "top-right" || anchor === "bottom-right") {
             let cursorRight = viewportW;
             for (const it of items) {
-                const x = Math.max(0, cursorRight - it.boxW);
-                const y = anchor.startsWith("top-") ? 0 : Math.max(0, viewportH - it.boxH);
+                const x = Math.round(Math.max(0, cursorRight - it.boxW));
+                const y = anchor.startsWith("top-") ? 0 : Math.round(Math.max(0, viewportH - it.boxH));
                 result[it.id] = {
                     x,
                     y,
@@ -132,11 +133,11 @@ function computeClusterSlots(
             }
         } else {
             const totalW = items.reduce((acc, it) => acc + it.boxW, 0) + Math.max(0, items.length - 1) * CLUSTER_GAP;
-            let cursorX = Math.max(0, (viewportW - totalW) / 2);
+            let cursorX = Math.round(Math.max(0, (viewportW - totalW) / 2));
             for (const it of items) {
-                const y = anchor.startsWith("top-") ? 0 : Math.max(0, viewportH - it.boxH);
+                const y = anchor.startsWith("top-") ? 0 : Math.round(Math.max(0, viewportH - it.boxH));
                 result[it.id] = {
-                    x: cursorX,
+                    x: Math.round(cursorX),
                     y,
                     visualAnchor: it.visualAnchor,
                     earStart: it.earStart,
@@ -263,9 +264,13 @@ export function OverlayStage() {
     const isShelfDragOver = useShelfStore((s) => s.isDragOver);
 
     const rectsMapRef = useRef<Partial<Record<PillId, LogicalRect>>>({});
+    const trayMenuRectRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+    const externalOpenGraceUntilRef = useRef(0);
     const mediaContentRef = useRef<HTMLDivElement>(null);
     const prevSettingsOpenRef = useRef(isSettingsOpen);
     const [shelfDropPulse, setShelfDropPulse] = useState(0);
+    const [trayMenu, setTrayMenu] = useState<TrayMenuState | null>(null);
+    const [hydrated, setHydrated] = useState(false);
     const [viewport, setViewport] = useState(() => ({
         w: window.innerWidth,
         h: window.innerHeight,
@@ -289,6 +294,7 @@ export function OverlayStage() {
                 autoAlpha: 1,
                 x: 0,
                 y: 0,
+                clearProps: "transform",
                 duration: motionDuration(ISLAND_MOTION.tabContent.duration),
                 ease: ISLAND_MOTION.tabContent.ease,
                 overwrite: "auto",
@@ -304,11 +310,14 @@ export function OverlayStage() {
 
     const syncRectsToRust = useCallback(() => {
         const activeConfigs = usePillsStore.getState().configs;
-        const list: LogicalRect[] = [];
+        const list: { id: string; x: number; y: number; width: number; height: number }[] = [];
         for (const id of ["media", "shelf", "focus"] as PillId[]) {
             if (!activeConfigs[id].enabled) continue;
             const r = rectsMapRef.current[id];
             if (r) list.push(r);
+        }
+        if (trayMenuRectRef.current) {
+            list.push({ id: "tray-menu", ...trayMenuRectRef.current });
         }
         invoke("set_pill_rects", { rects: list }).catch(() => {});
     }, []);
@@ -320,6 +329,16 @@ export function OverlayStage() {
         },
         [syncRectsToRust],
     );
+
+    const trayMenuRect = useMemo(
+        () => (trayMenu ? computeTrayMenuRect(trayMenu, viewport.w, viewport.h) : null),
+        [trayMenu, viewport.w, viewport.h],
+    );
+
+    useEffect(() => {
+        trayMenuRectRef.current = trayMenuRect;
+        syncRectsToRust();
+    }, [trayMenuRect, syncRectsToRust]);
 
     useEffect(() => {
         syncRectsToRust();
@@ -376,9 +395,14 @@ export function OverlayStage() {
         let unlistenToggle: (() => void) | undefined;
         let unlistenOpenSettings: (() => void) | undefined;
         let unlistenOutside: (() => void) | undefined;
+        let unlistenTrayMenu: (() => void) | undefined;
+        let unlistenTrayDismiss: (() => void) | undefined;
 
-        invoke<{ pills?: PillsSettings; opacity?: number }>("settings_get")
-            .then((cfg) => {
+        Promise.all([
+            invoke<{ pills?: PillsSettings; opacity?: number }>("settings_get").catch(() => null),
+            invoke<string>("settings_get_effective_theme").catch(() => null),
+        ])
+            .then(([cfg, resolvedTheme]) => {
                 if (cancelled) return;
                 if (cfg?.pills) {
                     usePillsStore.getState().setConfigs(cfg.pills);
@@ -386,16 +410,13 @@ export function OverlayStage() {
                 if (typeof cfg?.opacity === "number") {
                     usePillsStore.getState().setOpacity(cfg.opacity);
                 }
-            })
-            .catch(() => {});
-
-        invoke<string>("settings_get_effective_theme")
-            .then((resolved) => {
-                if (!cancelled) {
-                    usePillsStore.getState().setTheme(resolved === "crystal" ? "crystal" : "smoked");
+                if (resolvedTheme) {
+                    usePillsStore.getState().setTheme(resolvedTheme === "crystal" ? "crystal" : "smoked");
                 }
             })
-            .catch(() => {});
+            .finally(() => {
+                if (!cancelled) setHydrated(true);
+            });
 
         listen<string>("settings://theme-changed", (event) => {
             usePillsStore.getState().setTheme(event.payload === "crystal" ? "crystal" : "smoked");
@@ -430,6 +451,8 @@ export function OverlayStage() {
             .catch(() => {});
 
         listen("island://open-settings", () => {
+            setTrayMenu(null);
+            externalOpenGraceUntilRef.current = Date.now() + 2500;
             usePillsStore.getState().openSettings();
         })
             .then((fn) => {
@@ -438,11 +461,29 @@ export function OverlayStage() {
             })
             .catch(() => {});
 
+        listen<TrayMenuState>("tray://context-menu", (event) => {
+            setTrayMenu(event.payload);
+        })
+            .then((fn) => {
+                if (cancelled) fn();
+                else unlistenTrayMenu = fn;
+            })
+            .catch(() => {});
+
+        listen("tray://context-menu-dismiss", () => {
+            setTrayMenu(null);
+        })
+            .then((fn) => {
+                if (cancelled) fn();
+                else unlistenTrayDismiss = fn;
+            })
+            .catch(() => {});
+
         listen("island://cursor-outside", () => {
             const store = usePillsStore.getState();
-            if (!store.isRecordingShortcut) {
-                store.collapseAll();
-            }
+            if (store.isRecordingShortcut) return;
+            if (Date.now() < externalOpenGraceUntilRef.current) return;
+            store.collapseAll();
         })
             .then((fn) => {
                 if (cancelled) fn();
@@ -457,6 +498,8 @@ export function OverlayStage() {
             unlistenToggle?.();
             unlistenOpenSettings?.();
             unlistenOutside?.();
+            unlistenTrayMenu?.();
+            unlistenTrayDismiss?.();
         };
     }, []);
 
@@ -497,6 +540,7 @@ export function OverlayStage() {
         const onKeyDown = (e: KeyboardEvent) => {
             const store = usePillsStore.getState();
             if (e.key === "Escape" && !store.isRecordingShortcut) {
+                setTrayMenu(null);
                 store.collapseAll();
             }
         };
@@ -538,6 +582,10 @@ export function OverlayStage() {
 
     const showMediaBackdrop = Boolean(mediaHasSession && mediaThumbnail) && !isSettingsOpen;
     const mediaBackdropLayout = getDirectionalBackdropLayout(configs.media.anchor, theme);
+
+    if (!hydrated) {
+        return <main className="relative h-full w-full overflow-hidden select-none" />;
+    }
 
     return (
         <main className="relative h-full w-full overflow-hidden select-none">
@@ -716,6 +764,16 @@ export function OverlayStage() {
                             </div>
                         </div>
                     }
+                />
+            )}
+            {trayMenuRect && (
+                <TrayContextMenu
+                    rect={trayMenuRect}
+                    onOpenSettings={() => {
+                        externalOpenGraceUntilRef.current = Date.now() + 2500;
+                        usePillsStore.getState().openSettings();
+                    }}
+                    onClose={() => setTrayMenu(null)}
                 />
             )}
         </main>
