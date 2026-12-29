@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../../styles/motion";
 
 interface CrossfadeImageProps {
@@ -23,9 +23,12 @@ export function CrossfadeImage({
     const [currentSrc, setCurrentSrc] = useState<string | null>(src);
     const [previousSrc, setPreviousSrc] = useState<string | null>(null);
     const [transitioning, setTransitioning] = useState(false);
+    const currentSrcRef = useRef<string | null>(src);
 
     useEffect(() => {
-        if (src === currentSrc) return;
+        const prev = currentSrcRef.current;
+        if (src === prev) return;
+        currentSrcRef.current = src;
 
         if (!src) {
             setPreviousSrc(null);
@@ -34,25 +37,31 @@ export function CrossfadeImage({
             return;
         }
 
-        if (prefersReducedMotion() || !currentSrc) {
+        if (prefersReducedMotion() || !prev) {
             setPreviousSrc(null);
             setCurrentSrc(src);
             setTransitioning(false);
             return;
         }
 
-        setPreviousSrc(currentSrc);
+        setPreviousSrc(prev);
         setCurrentSrc(src);
         setTransitioning(true);
+    }, [src]);
 
-        const raf = window.requestAnimationFrame(() => {
-            setTransitioning(false);
+    useEffect(() => {
+        if (!transitioning) return;
+        let innerRaf = 0;
+        const outerRaf = window.requestAnimationFrame(() => {
+            innerRaf = window.requestAnimationFrame(() => {
+                setTransitioning(false);
+            });
         });
-
         return () => {
-            window.cancelAnimationFrame(raf);
+            window.cancelAnimationFrame(outerRaf);
+            if (innerRaf) window.cancelAnimationFrame(innerRaf);
         };
-    }, [src, currentSrc]);
+    }, [transitioning, currentSrc]);
 
     useEffect(() => {
         if (!previousSrc) return;
@@ -65,7 +74,6 @@ export function CrossfadeImage({
     if (!currentSrc && !previousSrc) return null;
 
     const targetOpacity = typeof imgStyle?.opacity === "number" ? imgStyle.opacity : 1;
-    const reduced = prefersReducedMotion();
 
     return (
         <span className={`relative block overflow-hidden ${className}`} style={style}>
@@ -78,7 +86,7 @@ export function CrossfadeImage({
                     style={{
                         ...imgStyle,
                         opacity: transitioning ? targetOpacity : 0,
-                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-settle)`,
+                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-fluid)`,
                         willChange: "opacity",
                     }}
                 />
@@ -91,9 +99,8 @@ export function CrossfadeImage({
                     style={{
                         ...imgStyle,
                         opacity: transitioning ? 0 : targetOpacity,
-                        transform: !reduced && transitioning ? "scale(1.025)" : "scale(1)",
-                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-settle), transform ${CROSSFADE_MS}ms var(--ease-settle)`,
-                        willChange: "opacity, transform",
+                        transition: `opacity ${CROSSFADE_MS}ms var(--ease-fluid)`,
+                        willChange: "opacity",
                     }}
                 />
             )}

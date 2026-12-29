@@ -13,7 +13,7 @@ use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
 use windows::{
     AnchorPosition, AnchorState, DraggingState, IslandBounds, IslandBoundsState, PillRectsState,
-    UserHiddenState,
+    ShelfDragOutState, UserHiddenState,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -27,6 +27,8 @@ pub fn run() {
     let anchor_for_setup = Arc::clone(&anchor_arc);
     let dragging_arc = Arc::new(AtomicBool::new(false));
     let dragging_for_watcher = Arc::clone(&dragging_arc);
+    let shelf_drag_out_arc = Arc::new(AtomicBool::new(false));
+    let shelf_drag_out_for_watcher = Arc::clone(&shelf_drag_out_arc);
 
     tauri::Builder::default()
         .manage(IslandBoundsState(bounds_arc))
@@ -34,6 +36,7 @@ pub fn run() {
         .manage(UserHiddenState(user_hidden_arc))
         .manage(AnchorState(anchor_arc))
         .manage(DraggingState(dragging_arc))
+        .manage(ShelfDragOutState(shelf_drag_out_arc))
         .manage(ShortcutManagerState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_drag::init())
@@ -110,6 +113,7 @@ pub fn run() {
                     main_window.clone(),
                     pill_rects_for_watcher,
                     dragging_for_watcher,
+                    shelf_drag_out_for_watcher,
                 );
                 windows::fullscreen::start_fullscreen_watcher(
                     main_window,
@@ -135,6 +139,7 @@ pub fn run() {
             commands::shelf_inspect_files,
             commands::shelf_validate_paths,
             commands::shelf_reveal_in_explorer,
+            commands::shelf_set_dragging_out,
             commands::settings_get,
             commands::settings_get_effective_theme,
             commands::settings_list_monitors,

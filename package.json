@@ -9,7 +9,7 @@
         "dev": "vite",
         "build": "tsc && vite build",
         "preview": "vite preview",
-        "test": "node --test src/utils/shortcuts.test.ts",
+        "test": "node --test tests/shortcuts.test.ts tests/shelf.test.ts",
         "tauri": "tauri"
     },
     "dependencies": {

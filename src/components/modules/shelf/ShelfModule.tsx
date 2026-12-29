@@ -11,17 +11,20 @@ import {
     Folder,
     Image,
     Music,
+    Plus,
     Type,
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePillsStore } from "../../../stores/usePillsStore";
 import { type ShelfFileKind, type ShelfItem, useShelfStore } from "../../../stores/useShelfStore";
-import { EASE_EXIT, EASE_MORPH, EASE_SETTLE, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { EASE_EXIT, EASE_FLUID, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { Button } from "../../ui/Button";
 
 function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
     const props = {
-        size: 16,
-        strokeWidth: 1.65,
+        size: 15,
+        strokeWidth: 1.7,
         className: "shrink-0",
         style: { color: "var(--ink-secondary)" },
     };
@@ -49,9 +52,24 @@ function FileKindIcon({ kind }: { kind: ShelfFileKind }) {
     }
 }
 
+function buildEdgeFadeMask(left: boolean, right: boolean): string | undefined {
+    if (left && right) {
+        return "linear-gradient(to right, transparent 0px, #000 16px, #000 calc(100% - 16px), transparent 100%)";
+    }
+    if (left) {
+        return "linear-gradient(to right, transparent 0px, #000 16px, #000 100%)";
+    }
+    if (right) {
+        return "linear-gradient(to right, #000 0px, #000 calc(100% - 16px), transparent 100%)";
+    }
+    return undefined;
+}
+
 export function ShelfModule() {
     const items = useShelfStore((s) => s.items);
     const isDragOver = useShelfStore((s) => s.isDragOver);
+    const highlightedItemId = useShelfStore((s) => s.highlightedItemId);
+    const recentlyAddedIds = useShelfStore((s) => s.recentlyAddedIds);
     const notice = useShelfStore((s) => s.notice);
     const removeItem = useShelfStore((s) => s.removeItem);
     const clear = useShelfStore((s) => s.clear);
@@ -62,9 +80,18 @@ export function ShelfModule() {
     const addImageBlob = useShelfStore((s) => s.addImageBlob);
 
     const scrollRef = useRef<HTMLDivElement>(null);
+    const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
     const dragOriginRef = useRef<{ x: number; y: number; paths: string[] } | null>(null);
+    const dragCleanupRef = useRef<(() => void) | null>(null);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            dragCleanupRef.current?.();
+            dragCleanupRef.current = null;
+        };
+    }, []);
 
     const syncScrollIndicators = useCallback(() => {
         const el = scrollRef.current;
@@ -77,45 +104,62 @@ export function ShelfModule() {
         setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
     }, []);
 
-    const prevCountRef = useRef(items.length);
-    const dropIconRef = useRef<HTMLSpanElement>(null);
-
-    useEffect(() => {
-        if (!dropIconRef.current) return;
-        const reduced = prefersReducedMotion();
-        gsap.to(dropIconRef.current, {
-            y: isDragOver && !reduced ? 2.5 : 0,
-            scale: isDragOver && !reduced ? 1.08 : 1,
-            duration: motionDuration(0.18),
-            ease: EASE_MORPH,
-            overwrite: "auto",
-        });
-    }, [isDragOver]);
-
     useEffect(() => {
         syncScrollIndicators();
-        if (items.length > prevCountRef.current && scrollRef.current) {
-            const cards = Array.from(scrollRef.current.querySelectorAll("[data-shelf-card]"));
-            const addedCards = cards.slice(prevCountRef.current);
-            if (addedCards.length > 0) {
-                const reduced = prefersReducedMotion();
-                gsap.fromTo(
-                    addedCards,
-                    { autoAlpha: 0, scale: reduced ? 1 : 0.93, y: reduced ? 0 : 4 },
-                    {
-                        autoAlpha: 1,
-                        scale: 1,
-                        y: 0,
-                        duration: motionDuration(0.19),
-                        stagger: reduced ? 0 : 0.025,
-                        ease: EASE_SETTLE,
-                        overwrite: "auto",
-                    },
-                );
-            }
-        }
-        prevCountRef.current = items.length;
+        const el = scrollRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => syncScrollIndicators());
+        ro.observe(el);
+        return () => ro.disconnect();
     }, [items.length, isDragOver, syncScrollIndicators]);
+
+    useEffect(() => {
+        if (recentlyAddedIds.length === 0) return;
+        const el = scrollRef.current;
+        if (el && el.scrollLeft > 2) {
+            el.scrollTo({ left: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        }
+
+        const addedEls = recentlyAddedIds
+            .map((id) => cardRefs.current.get(id))
+            .filter((node): node is HTMLDivElement => Boolean(node));
+
+        if (addedEls.length === 0) return;
+        const reduced = prefersReducedMotion();
+        gsap.fromTo(
+            addedEls,
+            { autoAlpha: 0, x: reduced ? 0 : -4 },
+            {
+                autoAlpha: 1,
+                x: 0,
+                clearProps: "opacity,visibility,transform",
+                duration: motionDuration(0.2),
+                stagger: reduced ? 0 : 0.02,
+                ease: EASE_FLUID,
+                overwrite: "auto",
+            },
+        );
+    }, [recentlyAddedIds]);
+
+    useEffect(() => {
+        if (!highlightedItemId) return;
+        const cardEl = cardRefs.current.get(highlightedItemId);
+        if (!cardEl) return;
+
+        cardEl.scrollIntoView({
+            inline: "nearest",
+            block: "nearest",
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
+    }, [highlightedItemId]);
+
+    useEffect(() => {
+        if (!isDragOver) return;
+        const el = scrollRef.current;
+        if (el && el.scrollLeft > 2) {
+            el.scrollTo({ left: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        }
+    }, [isDragOver]);
 
     const handleRemoveItem = (id: string, cardEl: HTMLElement | null) => {
         if (!cardEl || prefersReducedMotion()) {
@@ -125,7 +169,12 @@ export function ShelfModule() {
         gsap.to(cardEl, {
             autoAlpha: 0,
             scale: 0.92,
-            duration: motionDuration(0.11),
+            width: 0,
+            minWidth: 0,
+            paddingLeft: 0,
+            paddingRight: 0,
+            marginRight: -8,
+            duration: motionDuration(0.13),
             ease: EASE_EXIT,
             overwrite: "auto",
             onComplete: () => removeItem(id),
@@ -146,12 +195,13 @@ export function ShelfModule() {
     const scrollByStep = (direction: -1 | 1) => {
         const el = scrollRef.current;
         if (!el) return;
-        el.scrollBy({ left: direction * 168, behavior: "smooth" });
+        el.scrollBy({ left: direction * 130, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     };
 
     const armNativeDrag = (e: React.MouseEvent, paths: string[]) => {
         if (e.button !== 0) return;
         if ((e.target as HTMLElement).closest("[data-no-drag]")) return;
+        e.preventDefault();
 
         dragOriginRef.current = { x: e.clientX, y: e.clientY, paths };
 
@@ -175,14 +225,20 @@ export function ShelfModule() {
         const cleanup = () => {
             window.removeEventListener("mousemove", onMove);
             window.removeEventListener("mouseup", onUp);
+            if (dragCleanupRef.current === cleanup) {
+                dragCleanupRef.current = null;
+            }
         };
 
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = cleanup;
         window.addEventListener("mousemove", onMove);
         window.addEventListener("mouseup", onUp);
     };
 
     useEffect(() => {
         const onPaste = (e: ClipboardEvent) => {
+            if (!usePillsStore.getState().expanded) return;
             const dt = e.clipboardData;
             if (!dt) return;
             const imgItem = Array.from(dt.items).find((i) => i.type.startsWith("image/"));
@@ -204,22 +260,22 @@ export function ShelfModule() {
         return () => window.removeEventListener("paste", onPaste);
     }, [addImageBlob, addTextSnippet]);
 
-    const fileItems = items.filter((i) => !i.source || i.source === "file");
-
     const statusText = (() => {
+        if (isDragOver && items.length > 0) return "Solte para adicionar à bandeja";
         if (notice) return notice;
-        if (items.length === 0) return "0 itens na bandeja";
+        if (items.length === 0) return "Bandeja vazia";
         if (items.length === 1) {
             const only = items[0];
             return only.source === "text" || only.source === "image"
                 ? "1 item · clique para copiar"
                 : "1 arquivo · arraste para outro app";
         }
-        return `${items.length} itens · clique ou arraste`;
+        return `${items.length} itens · arraste ou clique`;
     })();
 
     const isErrorNotice =
         Boolean(notice) &&
+        !isDragOver &&
         (notice!.includes("Não foi possível") || notice!.includes("Falha") || notice!.includes("não encontrado"));
 
     const handleCardClick = (item: ShelfItem) => {
@@ -248,137 +304,175 @@ export function ShelfModule() {
         }
     };
 
-    if (isDragOver) {
-        return (
-            <div className="flex h-full w-full flex-col">
-                <div
-                    data-layer="body"
-                    className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[10px] transition-[background-color,border-color]"
-                    style={{
-                        background: "var(--surface-control)",
-                        border: "1.5px dashed var(--rim-top)",
-                        transitionDuration: "var(--dur-fast)",
-                        transitionTimingFunction: "var(--ease-snap)",
-                    }}
-                >
-                    <span ref={dropIconRef} className="inline-flex items-center justify-center">
-                        <ArrowDownToLine size={20} strokeWidth={1.75} style={{ color: "var(--ink-primary)" }} />
-                    </span>
-                    <p className="text-[13px] leading-none font-medium" style={{ color: "var(--ink-primary)" }}>
-                        Solte para estacionar na bandeja
-                    </p>
-                </div>
-            </div>
-        );
-    }
+    const edgeMask = buildEdgeFadeMask(canScrollLeft, canScrollRight);
 
     return (
-        <div className="flex h-full w-full flex-col justify-between gap-3">
+        <div className="flex h-full w-full flex-col justify-between gap-2.5">
             <div data-layer="body" className="relative min-h-0 flex-1 w-full">
                 {items.length === 0 ? (
                     <div
-                        className="flex h-full w-full items-center justify-center rounded-[10px] transition-[background-color,border-color]"
+                        className="flex h-full w-full items-center justify-center gap-2 rounded-[10px] px-4 transition-[background-color,border-color]"
                         style={{
-                            background: "var(--surface-card)",
-                            border: "1px dashed var(--border-subtle)",
+                            background: isDragOver ? "var(--surface-control)" : "var(--surface-card)",
+                            border: isDragOver ? "1.5px dashed var(--rim-top)" : "1px dashed var(--border-subtle)",
                             transitionDuration: "var(--dur-fast)",
                             transitionTimingFunction: "var(--ease-snap)",
                         }}
                     >
-                        <p className="text-[13px] leading-none" style={{ color: "var(--ink-secondary)" }}>
-                            Arraste arquivos ou cole texto/imagem
+                        {isDragOver && (
+                            <ArrowDownToLine
+                                size={15}
+                                strokeWidth={1.85}
+                                className="shrink-0"
+                                style={{ color: "var(--ink-primary)" }}
+                            />
+                        )}
+                        <p
+                            className="truncate text-[13px] leading-none"
+                            style={{
+                                color: isDragOver ? "var(--ink-primary)" : "var(--ink-secondary)",
+                                fontWeight: isDragOver ? 500 : 400,
+                            }}
+                        >
+                            {isDragOver ? "Solte para estacionar na bandeja" : "Arraste arquivos ou cole texto/imagem"}
                         </p>
                     </div>
                 ) : (
-                    <div className="relative h-full w-full">
+                    <div className="group/strip relative h-full w-full">
                         <div
                             ref={scrollRef}
                             onWheel={handleWheel}
                             onScroll={syncScrollIndicators}
-                            className="shelf-scroll flex h-full w-full items-center gap-2.5 overflow-x-auto"
+                            className="shelf-scroll flex h-full w-full items-center overflow-x-auto"
+                            style={{
+                                WebkitMaskImage: edgeMask,
+                                maskImage: edgeMask,
+                            }}
                         >
-                            {items.map((item) => {
-                                const isClipItem = item.source === "text" || item.source === "image";
-                                return (
-                                    <div
-                                        key={item.id}
-                                        data-shelf-card
-                                        data-no-window-drag
-                                        role="button"
-                                        tabIndex={0}
-                                        aria-label={
-                                            isClipItem
-                                                ? `${item.name}, ${item.sizeLabel}. Pressione Enter para copiar ou Delete para remover.`
-                                                : `${item.name}, ${item.sizeLabel}. Pressione Enter para abrir no Explorador ou Delete para remover.`
-                                        }
-                                        onMouseDown={isClipItem ? undefined : (e) => armNativeDrag(e, [item.path])}
-                                        onClick={() => handleCardClick(item)}
-                                        onDoubleClick={() => handleCardDoubleClick(item)}
-                                        onKeyDown={(e) => handleCardKeyDown(e, item)}
-                                        title={
-                                            isClipItem
-                                                ? `${item.name} — Clique para copiar de volta`
-                                                : `${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`
-                                        }
-                                        className={`glass-card group relative flex h-15 min-w-40 max-w-48 shrink-0 items-center gap-3 rounded-[10px] px-3 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
-                                            isClipItem ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-                                        }`}
-                                        style={{
-                                            background: "var(--surface-card)",
-                                            border: "1px solid var(--border-subtle)",
-                                            transitionDuration: "var(--dur-micro)",
-                                            transitionTimingFunction: "var(--ease-snap)",
-                                        }}
+                            <div
+                                aria-hidden={!isDragOver}
+                                className="flex h-[62px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] transition-[width,margin-right,opacity,border-color]"
+                                style={{
+                                    width: isDragOver ? 76 : 0,
+                                    marginRight: isDragOver ? 8 : 0,
+                                    opacity: isDragOver ? 1 : 0,
+                                    background: "var(--surface-control)",
+                                    border: isDragOver ? "1px dashed var(--rim-top)" : "0px solid transparent",
+                                    transitionDuration: "200ms",
+                                    transitionTimingFunction: "var(--ease-fluid)",
+                                    willChange: "width, opacity",
+                                }}
+                            >
+                                <div className="flex flex-col items-center justify-center gap-1 px-2 whitespace-nowrap">
+                                    <Plus size={14} strokeWidth={2} style={{ color: "var(--ink-primary)" }} />
+                                    <span
+                                        className="text-[11px] leading-none font-medium"
+                                        style={{ color: "var(--ink-primary)" }}
                                     >
-                                        {item.source === "image" && item.imageDataUrl ? (
-                                            <img
-                                                src={item.imageDataUrl}
-                                                alt={item.name}
-                                                className="h-8 w-8 shrink-0 rounded-[6px] object-cover"
-                                                style={{ border: "1px solid var(--rim-base)" }}
-                                            />
-                                        ) : (
-                                            <FileKindIcon kind={item.kind} />
-                                        )}
+                                        Soltar
+                                    </span>
+                                </div>
+                            </div>
 
-                                        <div className="min-w-0 flex-1">
-                                            <p
-                                                className="truncate text-[13px] leading-tight font-medium"
-                                                style={{ color: "var(--ink-primary)" }}
-                                            >
-                                                {item.name}
-                                            </p>
-                                            <p
-                                                className="mt-0.5 truncate tabular-nums text-[11px] leading-tight"
-                                                style={{ color: "var(--ink-tertiary)" }}
-                                            >
-                                                {item.sizeLabel}
-                                            </p>
-                                        </div>
+                            <div className="flex items-center gap-2">
+                                {items.map((item) => {
+                                    const isClipItem = item.source === "text" || item.source === "image";
+                                    const isHighlighted = highlightedItemId === item.id;
+                                    const isRecent = recentlyAddedIds.includes(item.id);
+                                    const borderColor = isHighlighted
+                                        ? "var(--rim-top)"
+                                        : isRecent
+                                          ? "var(--border-strong)"
+                                          : "var(--border-subtle)";
 
-                                        <button
-                                            type="button"
-                                            data-no-drag
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleRemoveItem(
-                                                    item.id,
-                                                    e.currentTarget.closest<HTMLElement>("[data-shelf-card]"),
-                                                );
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            ref={(node) => {
+                                                if (node) cardRefs.current.set(item.id, node);
+                                                else cardRefs.current.delete(item.id);
                                             }}
-                                            aria-label={`Remover ${item.name}`}
-                                            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,color,transform] outline-none group-hover:opacity-100 focus-visible:opacity-100 hover:bg-(--surface-control-hover) hover:text-(--ink-primary) active:scale-[0.88]"
+                                            data-shelf-card
+                                            data-no-window-drag
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-label={
+                                                isClipItem
+                                                    ? `${item.name}, ${item.sizeLabel}. Pressione Enter para copiar ou Delete para remover.`
+                                                    : `${item.name}, ${item.sizeLabel}. Pressione Enter para abrir no Explorador ou Delete para remover.`
+                                            }
+                                            onMouseDown={isClipItem ? undefined : (e) => armNativeDrag(e, [item.path])}
+                                            onClick={() => handleCardClick(item)}
+                                            onDoubleClick={() => handleCardDoubleClick(item)}
+                                            onKeyDown={(e) => handleCardKeyDown(e, item)}
+                                            title={
+                                                isClipItem
+                                                    ? `${item.name} — Clique para copiar de volta`
+                                                    : `${item.name} — Arraste para outro app ou dê duplo clique para abrir no Explorador`
+                                            }
+                                            className={`glass-card group relative flex h-[62px] w-[122px] shrink-0 items-center gap-2.5 overflow-hidden rounded-[10px] px-2.5 transition-[background-color,border-color,transform] outline-none hover:bg-(--surface-control) active:scale-[0.98] ${
+                                                isClipItem ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+                                            }`}
                                             style={{
-                                                color: "var(--ink-tertiary)",
-                                                transitionDuration: "var(--dur-micro)",
+                                                background: isHighlighted
+                                                    ? "var(--surface-control)"
+                                                    : "var(--surface-card)",
+                                                border: `1px solid ${borderColor}`,
+                                                transitionDuration: "var(--dur-fast)",
                                                 transitionTimingFunction: "var(--ease-snap)",
                                             }}
                                         >
-                                            <X size={12} strokeWidth={2} />
-                                        </button>
-                                    </div>
-                                );
-                            })}
+                                            {item.source === "image" && item.imageDataUrl ? (
+                                                <img
+                                                    src={item.imageDataUrl}
+                                                    alt={item.name}
+                                                    className="h-7 w-7 shrink-0 rounded-[6px] object-cover"
+                                                    style={{ border: "1px solid var(--rim-base)" }}
+                                                />
+                                            ) : (
+                                                <FileKindIcon kind={item.kind} />
+                                            )}
+
+                                            <div className="min-w-0 flex-1">
+                                                <p
+                                                    className="truncate text-[12.5px] leading-tight font-medium"
+                                                    style={{ color: "var(--ink-primary)" }}
+                                                >
+                                                    {item.name}
+                                                </p>
+                                                <p
+                                                    className="mt-0.5 truncate tabular-nums text-[11px] leading-tight"
+                                                    style={{ color: "var(--ink-tertiary)" }}
+                                                >
+                                                    {item.sizeLabel}
+                                                </p>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                data-no-drag
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleRemoveItem(
+                                                        item.id,
+                                                        e.currentTarget.closest<HTMLElement>("[data-shelf-card]"),
+                                                    );
+                                                }}
+                                                aria-label={`Remover ${item.name}`}
+                                                className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color,color,transform] outline-none group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-(--surface-control-hover) hover:text-(--ink-primary) active:scale-[0.88]"
+                                                style={{
+                                                    background: "var(--surface-control)",
+                                                    color: "var(--ink-tertiary)",
+                                                    transitionDuration: "var(--dur-micro)",
+                                                    transitionTimingFunction: "var(--ease-snap)",
+                                                }}
+                                            >
+                                                <X size={11} strokeWidth={2} />
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         <button
@@ -388,10 +482,10 @@ export function ShelfModule() {
                             aria-hidden={!canScrollLeft}
                             onClick={() => scrollByStep(-1)}
                             aria-label="Rolar arquivos para a esquerda"
-                            className={`absolute top-1/2 left-0.5 z-10 flex h-6.5 w-6.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-95 ${
+                            className={`absolute top-1/2 left-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-95 ${
                                 canScrollLeft
-                                    ? "pointer-events-auto scale-100 opacity-100"
-                                    : "pointer-events-none scale-90 opacity-0"
+                                    ? "pointer-events-auto opacity-0 group-hover/strip:opacity-100 focus-visible:opacity-100"
+                                    : "pointer-events-none opacity-0"
                             }`}
                             style={{
                                 background: "var(--surface-control)",
@@ -401,7 +495,7 @@ export function ShelfModule() {
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            <ChevronLeft size={14} strokeWidth={1.85} />
+                            <ChevronLeft size={13} strokeWidth={1.85} />
                         </button>
 
                         <button
@@ -411,10 +505,10 @@ export function ShelfModule() {
                             aria-hidden={!canScrollRight}
                             onClick={() => scrollByStep(1)}
                             aria-label="Rolar arquivos para a direita"
-                            className={`absolute top-1/2 right-0.5 z-10 flex h-6.5 w-6.5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-95 ${
+                            className={`absolute top-1/2 right-0.5 z-10 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full transition-[opacity,background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-95 ${
                                 canScrollRight
-                                    ? "pointer-events-auto scale-100 opacity-100"
-                                    : "pointer-events-none scale-90 opacity-0"
+                                    ? "pointer-events-auto opacity-0 group-hover/strip:opacity-100 focus-visible:opacity-100"
+                                    : "pointer-events-none opacity-0"
                             }`}
                             style={{
                                 background: "var(--surface-control)",
@@ -424,7 +518,7 @@ export function ShelfModule() {
                                 transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            <ChevronRight size={14} strokeWidth={1.85} />
+                            <ChevronRight size={13} strokeWidth={1.85} />
                         </button>
                     </div>
                 )}
@@ -432,56 +526,23 @@ export function ShelfModule() {
 
             <div data-layer="footer" className="flex h-8 w-full shrink-0 items-center justify-between gap-2">
                 <span
-                    className="min-w-0 truncate tabular-nums text-[11px] leading-none"
+                    className="min-w-0 truncate tabular-nums text-[11px] leading-none transition-colors"
                     style={{
                         color: isErrorNotice
                             ? "var(--accent-destructive)"
-                            : notice
+                            : isDragOver || notice
                               ? "var(--ink-primary)"
                               : "var(--ink-tertiary)",
+                        transitionDuration: "var(--dur-fast)",
                     }}
                 >
                     {statusText}
                 </span>
 
                 <div className="flex shrink-0 items-center gap-2">
-                    {fileItems.length > 1 && (
-                        <button
-                            type="button"
-                            data-no-window-drag
-                            onMouseDown={(e) =>
-                                armNativeDrag(
-                                    e,
-                                    fileItems.map((i) => i.path),
-                                )
-                            }
-                            title="Segure e arraste todos os arquivos para outro aplicativo"
-                            className="flex h-8 cursor-grab items-center rounded-full px-3.5 text-[13px] leading-none font-medium transition-[background-color,transform] outline-none hover:bg-(--btn-primary-hover) active:scale-[0.96] active:cursor-grabbing"
-                            style={{
-                                background: "var(--btn-primary-bg)",
-                                color: "var(--btn-primary-fg)",
-                                transitionDuration: "var(--dur-micro)",
-                                transitionTimingFunction: "var(--ease-snap)",
-                            }}
-                        >
-                            Arrastar todos
-                        </button>
-                    )}
-
-                    <button
-                        type="button"
-                        disabled={items.length === 0}
-                        onClick={clear}
-                        className="flex h-8 items-center rounded-full px-3 text-[13px] leading-none font-medium transition-[background-color,opacity,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.96] disabled:opacity-40"
-                        style={{
-                            background: "var(--surface-control)",
-                            color: "var(--ink-secondary)",
-                            transitionDuration: "var(--dur-micro)",
-                            transitionTimingFunction: "var(--ease-snap)",
-                        }}
-                    >
+                    <Button variant="secondary" size="md" disabled={items.length === 0} onClick={clear}>
                         Limpar
-                    </button>
+                    </Button>
                 </div>
             </div>
         </div>

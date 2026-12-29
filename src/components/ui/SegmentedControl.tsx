@@ -27,7 +27,7 @@ export function SegmentedControl<T extends string | number>({
 }: SegmentedControlProps<T>) {
     const groupRef = useRef<HTMLDivElement>(null);
     const indicatorRef = useRef<HTMLSpanElement>(null);
-    const indicatorTlRef = useRef<gsap.core.Timeline | null>(null);
+    const indicatorTweenRef = useRef<gsap.core.Tween | null>(null);
     const btnRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
     const initRef = useRef(false);
 
@@ -37,19 +37,19 @@ export function SegmentedControl<T extends string | number>({
             const btn = btnRefs.current[value];
             if (!ind || !btn) return;
             if (!initRef.current) {
-                gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, scaleX: 1, scaleY: 1, autoAlpha: 1 });
+                gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, autoAlpha: 1 });
                 initRef.current = true;
                 return;
             }
-            indicatorTlRef.current?.kill();
-            indicatorTlRef.current = animateSlidingIndicator(ind, btn.offsetLeft, btn.offsetWidth, 1);
+            indicatorTweenRef.current?.kill();
+            indicatorTweenRef.current = animateSlidingIndicator(ind, btn.offsetLeft, btn.offsetWidth, 1);
         },
         { scope: groupRef, dependencies: [value] },
     );
 
     useGSAP(
         () => () => {
-            indicatorTlRef.current?.kill();
+            indicatorTweenRef.current?.kill();
             initRef.current = false;
         },
         { scope: groupRef },

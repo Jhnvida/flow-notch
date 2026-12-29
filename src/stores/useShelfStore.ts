@@ -1,6 +1,7 @@
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { mergeShelfItems, resolveDropNotice } from "../utils/shelf";
 
 export type ShelfFileKind =
     | "image"
@@ -69,9 +70,14 @@ async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
 interface ShelfStore {
     items: ShelfItem[];
     isDragOver: boolean;
+    isDraggingOut: boolean;
+    highlightedItemId: string | null;
+    recentlyAddedIds: string[];
     notice: string | null;
 
     setDragOver: (active: boolean) => void;
+    setDraggingOut: (active: boolean) => void;
+    highlightItem: (id: string) => void;
     setNotice: (message: string | null) => void;
     addPaths: (paths: string[]) => Promise<void>;
     addTextSnippet: (text: string) => void;
@@ -85,14 +91,50 @@ interface ShelfStore {
 }
 
 let noticeTimer: number | null = null;
+let highlightTimer: number | null = null;
+let recentTimer: number | null = null;
+let dragOutReleaseTimer: number | null = null;
 let clipSeq = 0;
 
 export const useShelfStore = create<ShelfStore>((set, get) => ({
     items: [],
     isDragOver: false,
+    isDraggingOut: false,
+    highlightedItemId: null,
+    recentlyAddedIds: [],
     notice: null,
 
-    setDragOver: (isDragOver) => set({ isDragOver }),
+    setDragOver: (isDragOver) => {
+        if (isDragOver && get().isDraggingOut) return;
+        set({ isDragOver });
+    },
+
+    setDraggingOut: (isDraggingOut) => {
+        if (dragOutReleaseTimer !== null) {
+            window.clearTimeout(dragOutReleaseTimer);
+            dragOutReleaseTimer = null;
+        }
+        if (isDraggingOut) {
+            set({ isDraggingOut: true, isDragOver: false });
+        } else {
+            dragOutReleaseTimer = window.setTimeout(() => {
+                set({ isDraggingOut: false });
+                dragOutReleaseTimer = null;
+            }, 150);
+        }
+    },
+
+    highlightItem: (id) => {
+        if (highlightTimer !== null) {
+            window.clearTimeout(highlightTimer);
+            highlightTimer = null;
+        }
+        set({ highlightedItemId: id });
+        highlightTimer = window.setTimeout(() => {
+            set({ highlightedItemId: null });
+            highlightTimer = null;
+        }, 900);
+    },
 
     setNotice: (message) => {
         if (noticeTimer !== null) {
@@ -116,21 +158,45 @@ export const useShelfStore = create<ShelfStore>((set, get) => ({
             });
             if (inspected.length === 0) return;
 
-            set((prev) => {
-                const existingIds = new Set(prev.items.map((i) => i.id));
-                const fresh = inspected
-                    .filter((item) => !existingIds.has(item.id))
-                    .map((item) => ({ ...item, source: "file" as const }));
-                return {
-                    items: [...fresh, ...prev.items],
-                };
-            });
+            const incoming = inspected.map((item) => ({ ...item, source: "file" as const }));
+            const merged = mergeShelfItems(get().items, incoming);
+
+            if (merged.addedIds.length > 0) {
+                if (recentTimer !== null) {
+                    window.clearTimeout(recentTimer);
+                    recentTimer = null;
+                }
+                set({
+                    items: merged.items,
+                    recentlyAddedIds: merged.addedIds,
+                });
+                recentTimer = window.setTimeout(() => {
+                    set({ recentlyAddedIds: [] });
+                    recentTimer = null;
+                }, 700);
+            }
+
+            if (merged.duplicateIds.length > 0) {
+                get().highlightItem(merged.duplicateIds[0]);
+            }
+
+            const notice = resolveDropNotice(merged.addedIds.length, merged.duplicateIds.length);
+            if (notice) {
+                get().setNotice(notice);
+            }
         } catch {}
     },
 
     addTextSnippet: (rawText) => {
         const trimmed = rawText.trim();
         if (!trimmed) return;
+
+        const existingDup = get().items.find((i) => i.source === "text" && i.textContent === trimmed);
+        if (existingDup) {
+            get().highlightItem(existingDup.id);
+            get().setNotice("Já está na bandeja");
+            return;
+        }
 
         const firstLine = trimmed.split(/\r?\n/)[0].trim();
         const preview = firstLine.length > 42 ? `${firstLine.slice(0, 42)}…` : firstLine;
@@ -150,11 +216,18 @@ export const useShelfStore = create<ShelfStore>((set, get) => ({
             textContent: trimmed,
         };
 
-        set((prev) => {
-            const dup = prev.items.find((i) => i.source === "text" && i.textContent === trimmed);
-            if (dup) return prev;
-            return { items: [item, ...prev.items] };
-        });
+        if (recentTimer !== null) {
+            window.clearTimeout(recentTimer);
+            recentTimer = null;
+        }
+        set((prev) => ({
+            items: [item, ...prev.items],
+            recentlyAddedIds: [id],
+        }));
+        recentTimer = window.setTimeout(() => {
+            set({ recentlyAddedIds: [] });
+            recentTimer = null;
+        }, 700);
         get().setNotice("Texto salvo na bandeja");
     },
 
@@ -175,7 +248,18 @@ export const useShelfStore = create<ShelfStore>((set, get) => ({
                 source: "image",
                 imageDataUrl: dataUrl,
             };
-            set((prev) => ({ items: [item, ...prev.items] }));
+            if (recentTimer !== null) {
+                window.clearTimeout(recentTimer);
+                recentTimer = null;
+            }
+            set((prev) => ({
+                items: [item, ...prev.items],
+                recentlyAddedIds: [id],
+            }));
+            recentTimer = window.setTimeout(() => {
+                set({ recentlyAddedIds: [] });
+                recentTimer = null;
+            }, 700);
             get().setNotice("Imagem salva na bandeja");
         } catch {
             get().setNotice("Não foi possível ler a imagem");
@@ -262,11 +346,22 @@ export const useShelfStore = create<ShelfStore>((set, get) => ({
                 get().setNotice("Alguns arquivos ausentes foram removidos");
             }
 
-            await startDrag({
-                item: validPaths,
-                icon: DRAG_ICON_DATA_URL,
-            });
-        } catch {}
+            get().setDraggingOut(true);
+            await invoke("shelf_set_dragging_out", { dragging: true }).catch(() => {});
+            try {
+                await startDrag({
+                    item: validPaths,
+                    icon: DRAG_ICON_DATA_URL,
+                });
+            } finally {
+                await invoke("shelf_set_dragging_out", { dragging: false }).catch(() => {});
+                get().setDraggingOut(false);
+            }
+        } catch {
+            await invoke("shelf_set_dragging_out", { dragging: false }).catch(() => {});
+            get().setDraggingOut(false);
+            get().setNotice("Não foi possível arrastar o arquivo");
+        }
     },
 
     revealInExplorer: async (item) => {

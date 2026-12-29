@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode, Ref } from "react";
 
 export interface SurfaceCardProps extends HTMLAttributes<HTMLDivElement> {
     dashed?: boolean;
-    children: ReactNode;
+    children?: ReactNode;
     ref?: Ref<HTMLDivElement>;
 }
 

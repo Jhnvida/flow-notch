@@ -2,7 +2,7 @@ import gsap from "gsap";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
-import { EASE_MORPH, EASE_SETTLE, EASE_SNAP, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { EASE_FLUID, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 import { Button } from "../../ui/Button";
 import { CrossfadeImage } from "../../ui/CrossfadeImage";
 import { EmptyState } from "../../ui/EmptyState";
@@ -42,21 +42,18 @@ export function MediaModule() {
         }
         if (!playIconRef.current) return;
         const reduced = prefersReducedMotion();
-        if (reduced) {
-            gsap.fromTo(
-                playIconRef.current,
-                { autoAlpha: 0.7 },
-                { autoAlpha: 1, duration: motionDuration(0.1), ease: EASE_SNAP, overwrite: "auto" },
-            );
-            return;
-        }
-        gsap.timeline({ defaults: { overwrite: "auto" } })
-            .fromTo(
-                playIconRef.current,
-                { scale: 0.84, autoAlpha: 0.65 },
-                { scale: 1.04, autoAlpha: 1, duration: 0.08, ease: EASE_SNAP },
-            )
-            .to(playIconRef.current, { scale: 1, duration: 0.09, ease: EASE_MORPH });
+        gsap.fromTo(
+            playIconRef.current,
+            { scale: reduced ? 1 : 0.92, autoAlpha: 0.65 },
+            {
+                scale: 1,
+                autoAlpha: 1,
+                clearProps: "opacity,visibility,transform",
+                duration: motionDuration(ISLAND_MOTION.microState.duration),
+                ease: ISLAND_MOTION.microState.ease,
+                overwrite: "auto",
+            },
+        );
     }, [isPlaying]);
 
     useEffect(() => {
@@ -67,16 +64,21 @@ export function MediaModule() {
         const reduced = prefersReducedMotion();
         gsap.fromTo(
             metaRef.current,
-            { autoAlpha: 0.45, y: reduced ? 0 : 3 },
+            { autoAlpha: 0.5, y: reduced ? 0 : 2 },
             {
                 autoAlpha: 1,
                 y: 0,
-                duration: motionDuration(0.16),
-                ease: EASE_SETTLE,
+                clearProps: "opacity,visibility,transform",
+                duration: motionDuration(0.18),
+                ease: EASE_FLUID,
                 overwrite: "auto",
             },
         );
     }, [title, artist, hasSession]);
+
+    useEffect(() => {
+        setIsScrubbing(false);
+    }, [hasSession]);
 
     useEffect(() => {
         if (!isScrubbing) {
@@ -115,11 +117,12 @@ export function MediaModule() {
                 {thumbnail ? (
                     <CrossfadeImage
                         src={thumbnail}
-                        alt={title}
+                        alt={title || "Capa da mídia"}
                         className="h-13 w-13 shrink-0 rounded-[10px]"
                         style={{
                             border: "1px solid var(--border-subtle)",
                             background: "var(--surface-card)",
+                            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.22)",
                         }}
                     />
                 ) : (
@@ -141,7 +144,7 @@ export function MediaModule() {
                         className="font-display truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
                         style={{ color: "var(--ink-primary)" }}
                     >
-                        {title}
+                        {title || "Mídia em reprodução"}
                     </p>
                     <p className="mt-0.5 truncate text-[13px] leading-snug" style={{ color: "var(--ink-secondary)" }}>
                         {artist || "Reproduzindo no Windows"}
@@ -152,7 +155,7 @@ export function MediaModule() {
             <div data-layer="footer" className="flex w-full shrink-0 flex-col gap-2">
                 <div className="flex h-4 w-full items-center gap-2.5">
                     <span
-                        className="w-8 shrink-0 tabular-nums text-[11px] leading-none"
+                        className="min-w-8 shrink-0 tabular-nums text-[11px] leading-none"
                         style={{ color: "var(--ink-tertiary)" }}
                     >
                         {formatSeconds(displayPos)}
@@ -178,7 +181,7 @@ export function MediaModule() {
                     />
 
                     <span
-                        className="w-8 shrink-0 text-right tabular-nums text-[11px] leading-none"
+                        className="min-w-8 shrink-0 text-right tabular-nums text-[11px] leading-none"
                         style={{ color: "var(--ink-tertiary)" }}
                     >
                         {formatSeconds(durationSecs)}

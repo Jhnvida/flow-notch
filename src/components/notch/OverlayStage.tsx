@@ -113,22 +113,25 @@ export function OverlayStage() {
             moduleContentRef.current,
             {
                 autoAlpha: 0,
-                x: reduced ? 0 : dir * 10,
-                y: reduced ? 0 : 2,
-                scale: reduced ? 1 : 0.985,
+                x: reduced ? 0 : dir * 6,
             },
             {
                 autoAlpha: 1,
                 x: 0,
-                y: 0,
-                scale: 1,
-                clearProps: "transform",
+                clearProps: "opacity,visibility,transform",
                 duration: motionDuration(ISLAND_MOTION.tabContent.duration),
                 ease: ISLAND_MOTION.tabContent.ease,
                 overwrite: "auto",
             },
         );
     }, [viewKey, expanded]);
+
+    useEffect(() => {
+        if (!expanded && moduleContentRef.current) {
+            gsap.killTweensOf(moduleContentRef.current);
+            gsap.set(moduleContentRef.current, { clearProps: "opacity,visibility,transform" });
+        }
+    }, [expanded]);
 
     useEffect(() => {
         const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -344,17 +347,19 @@ export function OverlayStage() {
         try {
             const win = getCurrentWebviewWindow();
             win.onDragDropEvent((event) => {
+                const shelf = useShelfStore.getState();
+                if (shelf.isDraggingOut) return;
                 const payload = event.payload;
                 if (payload.type === "enter" || payload.type === "over") {
-                    useShelfStore.getState().setDragOver(true);
+                    shelf.setDragOver(true);
                     usePillsStore.getState().openModule("shelf");
                 } else if (payload.type === "drop") {
-                    useShelfStore.getState().setDragOver(false);
-                    void useShelfStore.getState().addPaths(payload.paths);
+                    shelf.setDragOver(false);
+                    void shelf.addPaths(payload.paths);
                     usePillsStore.getState().openModule("shelf");
                     setNotchPulse((n) => n + 1);
                 } else {
-                    useShelfStore.getState().setDragOver(false);
+                    shelf.setDragOver(false);
                 }
             })
                 .then((fn) => {
@@ -388,15 +393,18 @@ export function OverlayStage() {
     }, []);
 
     const handleHtmlDragEnter = useCallback((e: React.DragEvent<HTMLElement>) => {
+        const shelf = useShelfStore.getState();
+        if (shelf.isDraggingOut) return;
         const types = Array.from(e.dataTransfer?.types ?? []);
         const hasPayload = types.includes("Files") || types.includes("text/plain") || types.includes("text/uri-list");
         if (!hasPayload) return;
         e.preventDefault();
-        useShelfStore.getState().setDragOver(true);
+        shelf.setDragOver(true);
         usePillsStore.getState().openModule("shelf");
     }, []);
 
     const handleHtmlDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
+        if (useShelfStore.getState().isDraggingOut) return;
         const types = Array.from(e.dataTransfer?.types ?? []);
         if (types.includes("text/plain") || types.includes("text/uri-list")) {
             e.preventDefault();
@@ -404,12 +412,14 @@ export function OverlayStage() {
     }, []);
 
     const handleHtmlDrop = useCallback((e: React.DragEvent<HTMLElement>) => {
-        useShelfStore.getState().setDragOver(false);
+        const shelf = useShelfStore.getState();
+        if (shelf.isDraggingOut) return;
+        shelf.setDragOver(false);
         const files = Array.from(e.dataTransfer?.files ?? []);
         const imageFile = files.find((f) => f.type.startsWith("image/"));
         if (imageFile) {
             e.preventDefault();
-            void useShelfStore.getState().addImageBlob(imageFile);
+            void shelf.addImageBlob(imageFile);
             usePillsStore.getState().openModule("shelf");
             setNotchPulse((n) => n + 1);
             return;
@@ -417,7 +427,7 @@ export function OverlayStage() {
         const text = e.dataTransfer?.getData("text/plain") ?? "";
         if (text.trim()) {
             e.preventDefault();
-            useShelfStore.getState().addTextSnippet(text);
+            shelf.addTextSnippet(text);
             usePillsStore.getState().openModule("shelf");
             setNotchPulse((n) => n + 1);
         }
@@ -519,15 +529,13 @@ export function OverlayStage() {
         prevCollapsedModeRef.current = collapsedMode;
         if (prev === collapsedMode || expanded || !collapsedInnerRef.current) return;
 
-        const reduced = prefersReducedMotion();
         gsap.fromTo(
             collapsedInnerRef.current,
-            { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
+            { autoAlpha: 0 },
             {
                 autoAlpha: 1,
-                scale: 1,
-                clearProps: "transform",
-                duration: motionDuration(0.14),
+                clearProps: "opacity,visibility",
+                duration: motionDuration(0.16),
                 ease: ISLAND_MOTION.tabContent.ease,
                 overwrite: "auto",
             },
@@ -578,7 +586,7 @@ export function OverlayStage() {
                         style={{
                             opacity: showMediaBackdrop ? 1 : 0,
                             transitionDuration: "var(--dur-smooth)",
-                            transitionTimingFunction: "var(--ease-settle)",
+                            transitionTimingFunction: "var(--ease-fluid)",
                         }}
                     >
                         {mediaThumbnail && (
@@ -594,15 +602,16 @@ export function OverlayStage() {
                                     className="h-full w-full"
                                     imgStyle={{
                                         opacity: !expanded
-                                            ? 0.42
+                                            ? 0.44
                                             : isSettingsOpen
                                               ? theme === "crystal"
                                                   ? 0.24
                                                   : 0.3
                                               : theme === "crystal"
-                                                ? 0.36
-                                                : 0.48,
-                                        filter: "saturate(0.92) contrast(1.02)",
+                                                ? 0.38
+                                                : 0.5,
+                                        filter: "blur(20px) saturate(1.08)",
+                                        transform: "scale(1.12)",
                                     }}
                                 />
                             </div>

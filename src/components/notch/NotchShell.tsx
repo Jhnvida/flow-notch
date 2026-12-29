@@ -2,15 +2,7 @@ import { useGSAP } from "@gsap/react";
 import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-    EASE_MORPH,
-    EASE_SNAP,
-    getAnchorOffset,
-    getMorphSquash,
-    ISLAND_MOTION,
-    motionDuration,
-    prefersReducedMotion,
-} from "../../styles/motion";
+import { EASE_FLUID, getAnchorOffset, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
 
 const EAR_SIZE = 12;
@@ -208,7 +200,6 @@ export function NotchShell({
     collapsedHeight,
     preventAutoCollapse = false,
     highlightBorder = false,
-    pulseKey = 0,
     backdrop,
     collapsedContent,
     expandedContent,
@@ -230,7 +221,6 @@ export function NotchShell({
     const animDimsRef = useRef({ w: width, h: height, r: expanded ? 24 : 14, x: 0, y: 0 });
     const hasMountedRef = useRef(false);
     const prevExpandedRef = useRef(expanded);
-    const prevPulseKeyRef = useRef(pulseKey);
 
     const [viewport, setViewport] = useState(() => ({
         w: window.innerWidth,
@@ -329,15 +319,6 @@ export function NotchShell({
         wrapper.style.transform = `translate3d(${pos.x + dragOffset.x}px, ${pos.y + dragOffset.y}px, 0)`;
     }, [isDragging, pos.x, pos.y, dragOffset.x, dragOffset.y]);
 
-    useEffect(() => {
-        if (pulseKey === prevPulseKeyRef.current) return;
-        prevPulseKeyRef.current = pulseKey;
-        if (!bodyRef.current || prefersReducedMotion()) return;
-        gsap.timeline({ defaults: { overwrite: "auto" } })
-            .to(bodyRef.current, { scaleX: 1.016, scaleY: 1.016, duration: 0.075, ease: EASE_SNAP })
-            .to(bodyRef.current, { scaleX: 1, scaleY: 1, duration: 0.16, ease: EASE_MORPH });
-    }, [pulseKey]);
-
     useGSAP(
         () => {
             const body = bodyRef.current;
@@ -357,7 +338,7 @@ export function NotchShell({
                 gsap.set(collapsedEl, { autoAlpha: expanded ? 0 : 1, scale: 1 });
                 gsap.set(expandedEl, { autoAlpha: expanded ? 1 : 0, scale: 1 });
                 if (allLayers.length > 0) {
-                    gsap.set(allLayers, { autoAlpha: expanded ? 1 : 0, x: 0, y: 0, scale: 1 });
+                    gsap.set(allLayers, { clearProps: "opacity,visibility,transform" });
                 }
                 hasMountedRef.current = true;
                 prevExpandedRef.current = expanded;
@@ -388,7 +369,7 @@ export function NotchShell({
             prevExpandedRef.current = expanded;
 
             morphTlRef.current?.kill();
-            gsap.killTweensOf([animDimsRef.current, collapsedEl, expandedEl, ...allLayers]);
+            gsap.killTweensOf([animDimsRef.current, body, collapsedEl, expandedEl, ...allLayers]);
 
             const reduced = prefersReducedMotion();
             const tl = gsap.timeline({ defaults: { overwrite: "auto" } });
@@ -410,121 +391,58 @@ export function NotchShell({
                     collapsedEl,
                     {
                         autoAlpha: 0,
-                        scale: reduced ? 1 : 0.96,
-                        duration: motionDuration(0.13),
+                        duration: motionDuration(ISLAND_MOTION.layersOut.duration),
                         ease: ISLAND_MOTION.layersOut.ease,
                     },
                     0,
-                ).to(
-                    animDimsRef.current,
-                    {
-                        w: width,
-                        h: height,
-                        r: targetRadius,
-                        x: pos.x,
-                        y: pos.y,
-                        duration: dur,
-                        ease: ISLAND_MOTION.shellExpand.ease,
-                        onUpdate: syncShape,
-                    },
-                    0,
-                );
-
-                if (!reduced) {
-                    const squash = getMorphSquash(anchor, true);
-                    tl.to(
-                        body,
+                )
+                    .to(
+                        animDimsRef.current,
                         {
-                            scaleX: squash.scaleX,
-                            scaleY: squash.scaleY,
-                            duration: dur * 0.35,
-                            ease: EASE_SNAP,
+                            w: width,
+                            h: height,
+                            r: targetRadius,
+                            x: pos.x,
+                            y: pos.y,
+                            duration: dur,
+                            ease: ISLAND_MOTION.shellExpand.ease,
+                            onUpdate: syncShape,
                         },
                         0,
-                    ).to(
-                        body,
-                        {
-                            scaleX: 1,
-                            scaleY: 1,
-                            duration: dur * 0.72,
-                            ease: EASE_MORPH,
-                        },
-                        dur * 0.3,
-                    );
-                } else {
-                    tl.to(body, { scaleX: 1, scaleY: 1, duration: dur, ease: EASE_SNAP }, 0);
-                }
+                    )
+                    .to(body, { scaleX: 1, scaleY: 1, duration: motionDuration(0.16), ease: EASE_FLUID }, 0);
 
                 if (allLayers.length > 0) {
                     tl.set(expandedEl, { autoAlpha: 1, scale: 1 }, 0);
-
-                    const animateLayerIn = (
-                        el: Element | null,
-                        offsetX: number,
-                        offsetY: number,
-                        startScale: number,
-                        layerDur: number,
-                        at: number,
-                        ease: gsap.EaseFunction | string,
-                    ) => {
-                        if (!el) return;
-                        const currentOpacity = Number(gsap.getProperty(el, "opacity")) || 0;
-                        const d = motionDuration(layerDur);
-                        if (reduced || currentOpacity > 0.15) {
-                            tl.to(
-                                el,
-                                { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d, ease },
-                                reduced ? 0 : at * 0.5,
-                            );
-                        } else {
-                            tl.fromTo(
-                                el,
-                                { autoAlpha: 0, x: offsetX, y: offsetY, scale: startScale },
-                                { autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d, ease },
-                                at,
-                            );
-                        }
-                    };
-
-                    animateLayerIn(
-                        headerLayer,
-                        anchorVec.x * 0.35,
-                        anchorVec.y * 0.35,
-                        0.99,
-                        ISLAND_MOTION.layerHeaderIn.duration,
-                        ISLAND_MOTION.layerHeaderIn.at,
-                        ISLAND_MOTION.layerHeaderIn.ease,
-                    );
-                    animateLayerIn(
-                        bodyLayer,
-                        anchorVec.x,
-                        anchorVec.y,
-                        0.985,
-                        ISLAND_MOTION.layerBodyIn.duration,
-                        ISLAND_MOTION.layerBodyIn.at,
-                        ISLAND_MOTION.layerBodyIn.ease,
-                    );
-                    animateLayerIn(
-                        footerLayer,
-                        anchorVec.x * 0.65,
-                        anchorVec.y * 0.65,
-                        0.99,
-                        ISLAND_MOTION.layerFooterIn.duration,
-                        ISLAND_MOTION.layerFooterIn.at,
-                        ISLAND_MOTION.layerFooterIn.ease,
+                    const inDur = motionDuration(ISLAND_MOTION.layerIn.duration);
+                    const inAt = reduced ? 0 : ISLAND_MOTION.layerIn.at;
+                    tl.fromTo(
+                        allLayers,
+                        {
+                            autoAlpha: 0,
+                            x: reduced ? 0 : anchorVec.x,
+                            y: reduced ? 0 : anchorVec.y,
+                        },
+                        {
+                            autoAlpha: 1,
+                            x: 0,
+                            y: 0,
+                            clearProps: "opacity,visibility,transform",
+                            duration: inDur,
+                            ease: ISLAND_MOTION.layerIn.ease,
+                        },
+                        inAt,
                     );
                 } else {
                     tl.fromTo(
                         expandedEl,
-                        { autoAlpha: 0, scale: reduced ? 1 : 0.97 },
+                        { autoAlpha: 0 },
                         {
                             autoAlpha: 1,
-                            scale: 1,
-                            clearProps: "transform",
-                            duration: motionDuration(0.2),
-                            ease: ISLAND_MOTION.layerBodyIn.ease,
+                            duration: motionDuration(ISLAND_MOTION.layerIn.duration),
+                            ease: ISLAND_MOTION.layerIn.ease,
                         },
-                        reduced ? 0 : 0.045,
+                        reduced ? 0 : ISLAND_MOTION.layerIn.at,
                     );
                 }
             } else if (!expanded && prevExpanded) {
@@ -536,13 +454,15 @@ export function NotchShell({
                         allLayers,
                         {
                             autoAlpha: 0,
-                            x: reduced ? 0 : anchorVec.x * 0.3,
-                            y: reduced ? 0 : anchorVec.y * 0.3,
+                            x: reduced ? 0 : anchorVec.x * 0.4,
+                            y: reduced ? 0 : anchorVec.y * 0.4,
                             duration: outDur,
                             ease: ISLAND_MOTION.layersOut.ease,
                         },
                         0,
-                    ).set(expandedEl, { autoAlpha: 0 }, outDur);
+                    )
+                        .set(expandedEl, { autoAlpha: 0 }, outDur)
+                        .set(allLayers, { clearProps: "opacity,visibility,transform" }, outDur);
                 } else {
                     tl.to(expandedEl, { autoAlpha: 0, duration: outDur, ease: ISLAND_MOTION.layersOut.ease }, 0);
                 }
@@ -560,48 +480,23 @@ export function NotchShell({
                         onUpdate: syncShape,
                     },
                     reduced ? 0 : 0.015,
-                );
-
-                if (!reduced) {
-                    const squash = getMorphSquash(anchor, false);
-                    tl.to(
-                        body,
+                )
+                    .to(body, { scaleX: 1, scaleY: 1, duration: motionDuration(0.16), ease: EASE_FLUID }, 0)
+                    .fromTo(
+                        collapsedEl,
+                        { autoAlpha: 0 },
                         {
-                            scaleX: squash.scaleX,
-                            scaleY: squash.scaleY,
-                            duration: dur * 0.36,
-                            ease: EASE_SNAP,
+                            autoAlpha: 1,
+                            duration: motionDuration(0.2),
+                            ease: ISLAND_MOTION.layerIn.ease,
                         },
-                        0.015,
-                    ).to(
-                        body,
-                        {
-                            scaleX: 1,
-                            scaleY: 1,
-                            duration: dur * 0.68,
-                            ease: EASE_MORPH,
-                        },
-                        0.015 + dur * 0.32,
+                        reduced ? 0 : 0.1,
                     );
-                } else {
-                    tl.to(body, { scaleX: 1, scaleY: 1, duration: dur, ease: EASE_SNAP }, 0);
-                }
-
-                tl.fromTo(
-                    collapsedEl,
-                    { autoAlpha: 0, scale: reduced ? 1 : 0.96 },
-                    {
-                        autoAlpha: 1,
-                        scale: 1,
-                        duration: motionDuration(0.24),
-                        ease: ISLAND_MOTION.layerBodyIn.ease,
-                    },
-                    reduced ? 0 : 0.12,
-                );
             } else {
                 const dur = motionDuration(ISLAND_MOTION.shellResize.duration);
                 tl.set(collapsedEl, { autoAlpha: expanded ? 0 : 1, scale: 1 }, 0)
                     .set(expandedEl, { autoAlpha: expanded ? 1 : 0, scale: 1 }, 0)
+                    .to(body, { scaleX: 1, scaleY: 1, duration: motionDuration(0.16), ease: EASE_FLUID }, 0)
                     .to(
                         animDimsRef.current,
                         {
@@ -616,8 +511,8 @@ export function NotchShell({
                         },
                         0,
                     );
-                if (expanded && allLayers.length > 0) {
-                    tl.set(allLayers, { autoAlpha: 1, x: 0, y: 0, scale: 1 }, 0);
+                if (allLayers.length > 0) {
+                    tl.set(allLayers, { clearProps: "opacity,visibility,transform" }, 0);
                 }
             }
 
@@ -722,22 +617,14 @@ export function NotchShell({
                 }
             }
 
-            if (bodyRef.current && !prefersReducedMotion()) {
-                gsap.timeline({ defaults: { overwrite: "auto" } })
-                    .to(bodyRef.current, {
-                        scaleX: ISLAND_MOTION.landingSquash.scale,
-                        scaleY: ISLAND_MOTION.landingSquash.scale,
-                        duration: ISLAND_MOTION.landingSquash.downDuration,
-                        ease: EASE_SNAP,
-                    })
-                    .to(bodyRef.current, {
-                        scaleX: 1,
-                        scaleY: 1,
-                        duration: ISLAND_MOTION.landingSquash.upDuration,
-                        ease: EASE_MORPH,
-                    });
-            } else if (bodyRef.current) {
-                gsap.set(bodyRef.current, { scaleX: 1, scaleY: 1 });
+            if (bodyRef.current) {
+                gsap.to(bodyRef.current, {
+                    scaleX: 1,
+                    scaleY: 1,
+                    duration: motionDuration(ISLAND_MOTION.landingSettle.duration),
+                    ease: ISLAND_MOTION.landingSettle.ease,
+                    overwrite: "auto",
+                });
             }
         }
     };

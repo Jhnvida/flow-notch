@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
 import { Power, Settings } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { EASE_SNAP, motionDuration } from "../../styles/motion";
+import { ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 
 export interface TrayMenuState {
     x: number;
@@ -58,13 +58,16 @@ export function TrayContextMenu({ rect, onOpenSettings, onClose }: TrayContextMe
         () => {
             const el = menuRef.current;
             if (!el) return;
+            const reduced = prefersReducedMotion();
             gsap.fromTo(
                 el,
-                { autoAlpha: 0 },
+                { autoAlpha: 0, scale: reduced ? 1 : 0.96 },
                 {
                     autoAlpha: 1,
-                    duration: motionDuration(0.1),
-                    ease: EASE_SNAP,
+                    scale: 1,
+                    clearProps: "opacity,visibility,transform",
+                    duration: motionDuration(ISLAND_MOTION.menuIn.duration),
+                    ease: ISLAND_MOTION.menuIn.ease,
                     overwrite: "auto",
                 },
             );

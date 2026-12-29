@@ -159,9 +159,10 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                         ? "Pressione a combinação desejada ou Esc para cancelar"
                         : "Clique para alterar o atalho global"
                 }
-                className="flex h-6.5 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[7px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.96] disabled:opacity-50"
+                className="flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] px-2 text-[11px] font-medium transition-[background-color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.96] disabled:opacity-50"
                 style={{
                     background: recording ? "var(--surface-control-active)" : "var(--surface-control)",
+                    border: "1px solid var(--border-subtle)",
                     color: "var(--ink-primary)",
                     transitionDuration: "var(--dur-micro)",
                     transitionTimingFunction: "var(--ease-snap)",
@@ -188,9 +189,10 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                                 </span>
                             )}
                             <kbd
-                                className="rounded-[4px] px-1 py-0.5 font-sans text-[11px] leading-none font-medium"
+                                className="font-mono-keycap rounded-[4px] px-1.5 py-0.5 text-[10.5px] leading-none font-medium"
                                 style={{
                                     background: "var(--surface-control-active)",
+                                    border: "1px solid var(--border-subtle)",
                                     color: "var(--ink-primary)",
                                 }}
                             >
@@ -208,9 +210,10 @@ export function ShortcutRecorder({ status, onStatusChange, onFeedback }: Shortcu
                     onClick={() => void handleReset()}
                     title={`Restaurar padrão (${DEFAULT_GLOBAL_SHORTCUT})`}
                     aria-label="Restaurar atalho padrão"
-                    className="flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-[7px] transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.93] disabled:opacity-40"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] transition-[background-color,color,transform] outline-none hover:bg-(--surface-control-hover) active:scale-[0.93] disabled:opacity-40"
                     style={{
                         background: "var(--surface-control)",
+                        border: "1px solid var(--border-subtle)",
                         color: "var(--ink-secondary)",
                         transitionDuration: "var(--dur-micro)",
                         transitionTimingFunction: "var(--ease-snap)",

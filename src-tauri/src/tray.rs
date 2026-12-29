@@ -1,3 +1,4 @@
+use crate::windows;
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, Manager,
@@ -24,6 +25,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let app = tray.app_handle();
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
+                    let _ = windows::bring_to_front_for_tray_menu(&win);
                 }
                 let _ = app.emit("island://open-settings", ());
             }
@@ -42,6 +44,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
+                    let _ = windows::bring_to_front_for_tray_menu(&win);
                     if let (Ok(win_pos), Ok(win_size), Ok(scale)) =
                         (win.outer_position(), win.outer_size(), win.scale_factor())
                     {

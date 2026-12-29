@@ -7,6 +7,7 @@ use crate::shelf::{self, ShelfItem};
 use crate::shortcuts::{self, ShortcutStatus, ShortcutValidationResult};
 use crate::windows::{
     self, AnchorPosition, AnchorState, DraggingState, IslandBoundsState, PillRect, PillRectsState,
+    ShelfDragOutState,
 };
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -89,6 +90,14 @@ pub fn shelf_validate_paths(paths: Vec<String>) -> Vec<String> {
 #[tauri::command]
 pub fn shelf_reveal_in_explorer(path: String) -> Result<(), String> {
     shelf::reveal_in_explorer(&path)
+}
+
+#[tauri::command]
+pub fn shelf_set_dragging_out(app: AppHandle, dragging: bool, state: State<'_, ShelfDragOutState>) {
+    state.0.store(dragging, Ordering::Relaxed);
+    if dragging && let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.set_ignore_cursor_events(true);
+    }
 }
 
 #[tauri::command]

@@ -39,6 +39,7 @@ pub struct PillRect {
 pub struct IslandBoundsState(pub Arc<Mutex<IslandBounds>>);
 pub struct PillRectsState(pub Arc<Mutex<Vec<PillRect>>>);
 pub struct UserHiddenState(pub Arc<AtomicBool>);
+pub struct ShelfDragOutState(pub Arc<AtomicBool>);
 
 pub fn list_monitors(window: &WebviewWindow) -> Vec<MonitorInfo> {
     let primary_name = window
@@ -200,6 +201,39 @@ pub fn set_keyboard_capture(_window: &WebviewWindow, _enabled: bool) -> tauri::R
     Ok(())
 }
 
+#[cfg(windows)]
+pub fn bring_to_front_for_tray_menu(window: &WebviewWindow) -> tauri::Result<()> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos,
+    };
+
+    let raw_hwnd = window.hwnd()?;
+    let hwnd = HWND(raw_hwnd.0);
+
+    unsafe {
+        // Focusing the overlay dismisses the Windows 11 hidden-icons overflow flyout
+        // (TopLevelWindowForOverflowXamlIsland) so the tray menu is never occluded behind it.
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn bring_to_front_for_tray_menu(_window: &WebviewWindow) -> tauri::Result<()> {
+    Ok(())
+}
+
 #[cfg(not(windows))]
 pub fn apply_non_intrusive_styles(_window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
@@ -210,6 +244,7 @@ pub fn start_click_through_watcher(
     window: WebviewWindow,
     pill_rects_state: Arc<Mutex<Vec<PillRect>>>,
     dragging_state: Arc<AtomicBool>,
+    shelf_drag_out_state: Arc<AtomicBool>,
 ) {
     use std::thread;
     use std::time::Duration;
@@ -229,6 +264,15 @@ pub fn start_click_through_watcher(
         let mut was_lbutton_down = false;
 
         loop {
+            if shelf_drag_out_state.load(Ordering::Relaxed) {
+                if was_inside {
+                    was_inside = false;
+                }
+                let _ = window.set_ignore_cursor_events(true);
+                thread::sleep(Duration::from_millis(16));
+                continue;
+            }
+
             if dragging_state.load(Ordering::Relaxed) {
                 if !was_inside {
                     let _ = window.set_ignore_cursor_events(false);
@@ -306,5 +350,6 @@ pub fn start_click_through_watcher(
     _window: WebviewWindow,
     _pill_rects_state: Arc<Mutex<Vec<PillRect>>>,
     _dragging_state: Arc<AtomicBool>,
+    _shelf_drag_out_state: Arc<AtomicBool>,
 ) {
 }

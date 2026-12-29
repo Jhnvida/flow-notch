@@ -3,14 +3,7 @@ import { FolderOpen, Music, Settings, Timer, Volume1, Volume2, VolumeX } from "l
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { formatTimeMs } from "../../stores/useFocusStore";
 import type { PillId } from "../../stores/usePillsStore";
-import {
-    animateSlidingIndicator,
-    EASE_MORPH,
-    EASE_SETTLE,
-    EASE_SNAP,
-    motionDuration,
-    prefersReducedMotion,
-} from "../../styles/motion";
+import { animateSlidingIndicator, EASE_FLUID, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import { Button } from "../ui/Button";
 import type { VolumeHudState } from "./CompactNotchView";
 
@@ -34,30 +27,6 @@ export interface NotchHeaderProps {
     onToggleSettings: () => void;
 }
 
-function playTabIconPop(iconEl: HTMLElement, moduleId: PillId): gsap.core.Timeline {
-    const tl = gsap.timeline({ defaults: { overwrite: "auto" } });
-    if (moduleId === "media") {
-        tl.fromTo(
-            iconEl,
-            { scale: 0.84, y: 1.5, rotate: -10 },
-            { scale: 1.12, y: -1.2, rotate: 5, duration: 0.14, ease: EASE_SNAP },
-        ).to(iconEl, { scale: 1, y: 0, rotate: 0, duration: 0.18, ease: EASE_MORPH });
-    } else if (moduleId === "focus") {
-        tl.fromTo(iconEl, { scale: 0.86, rotate: -14 }, { scale: 1.1, rotate: 7, duration: 0.14, ease: EASE_SNAP }).to(
-            iconEl,
-            { scale: 1, rotate: 0, duration: 0.18, ease: EASE_MORPH },
-        );
-    } else {
-        tl.fromTo(iconEl, { scale: 0.86, y: 1.5 }, { scale: 1.12, y: -1, duration: 0.14, ease: EASE_SNAP }).to(iconEl, {
-            scale: 1,
-            y: 0,
-            duration: 0.18,
-            ease: EASE_MORPH,
-        });
-    }
-    return tl;
-}
-
 export function NotchHeader({
     expanded,
     activeModule,
@@ -70,15 +39,9 @@ export function NotchHeader({
     onToggleSettings,
 }: NotchHeaderProps) {
     const navIndicatorRef = useRef<HTMLSpanElement>(null);
-    const navIndicatorTlRef = useRef<gsap.core.Timeline | null>(null);
-    const iconTlRef = useRef<gsap.core.Timeline | null>(null);
+    const navIndicatorTweenRef = useRef<gsap.core.Tween | null>(null);
     const labelRef = useRef<HTMLSpanElement>(null);
     const navBtnRefs = useRef<Record<PillId, HTMLButtonElement | null>>({
-        media: null,
-        shelf: null,
-        focus: null,
-    });
-    const navIconRefs = useRef<Record<PillId, HTMLSpanElement | null>>({
         media: null,
         shelf: null,
         focus: null,
@@ -101,11 +64,11 @@ export function NotchHeader({
             const x = btn.offsetLeft;
             const width = btn.offsetWidth;
             if (!animate) {
-                gsap.set(ind, { x, width, scaleX: 1, scaleY: 1, autoAlpha: 1 });
+                gsap.set(ind, { x, width, autoAlpha: 1 });
                 return;
             }
-            navIndicatorTlRef.current?.kill();
-            navIndicatorTlRef.current = animateSlidingIndicator(ind, x, width, 1);
+            navIndicatorTweenRef.current?.kill();
+            navIndicatorTweenRef.current = animateSlidingIndicator(ind, x, width, 1);
         };
 
         const isSwitch = navInitRef.current;
@@ -116,21 +79,16 @@ export function NotchHeader({
             syncIndicator(true);
 
             const reduced = prefersReducedMotion();
-            const iconEl = navIconRefs.current[activeModule];
-            if (iconEl && !reduced) {
-                iconTlRef.current?.kill();
-                iconTlRef.current = playTabIconPop(iconEl, activeModule);
-            }
-
             if (labelRef.current) {
                 gsap.fromTo(
                     labelRef.current,
-                    { autoAlpha: 0, x: reduced ? 0 : -5 },
+                    { autoAlpha: 0, x: reduced ? 0 : -3 },
                     {
                         autoAlpha: 1,
                         x: 0,
-                        duration: motionDuration(0.24),
-                        ease: EASE_SETTLE,
+                        clearProps: "opacity,visibility,transform",
+                        duration: motionDuration(0.18),
+                        ease: EASE_FLUID,
                         overwrite: "auto",
                     },
                 );
@@ -149,8 +107,7 @@ export function NotchHeader({
 
     useEffect(() => {
         return () => {
-            navIndicatorTlRef.current?.kill();
-            iconTlRef.current?.kill();
+            navIndicatorTweenRef.current?.kill();
         };
     }, []);
 
@@ -253,28 +210,16 @@ export function NotchHeader({
                                 aria-label={meta.label}
                                 title={meta.label}
                                 onClick={() => onSelectModule(id)}
-                                className={`group relative z-10 flex h-7 cursor-pointer items-center justify-center rounded-full transition-[color,transform] outline-none hover:text-(--ink-primary) active:scale-[0.9] ${
+                                className={`group relative z-10 flex h-7 cursor-pointer items-center justify-center rounded-full transition-[color,transform] outline-none hover:text-(--ink-primary) active:scale-[0.97] ${
                                     isActive ? "gap-1.5 px-2.5" : "w-7 px-0"
                                 }`}
                                 style={{
                                     color: isActive ? "var(--ink-primary)" : "var(--ink-tertiary)",
                                     transitionDuration: "var(--dur-micro)",
-                                    transitionTimingFunction: "var(--ease-snap)",
+                                    transitionTimingFunction: "var(--ease-fluid)",
                                 }}
                             >
-                                <span
-                                    ref={(el) => {
-                                        navIconRefs.current[id] = el;
-                                    }}
-                                    className={`inline-flex shrink-0 items-center justify-center transition-transform ${
-                                        isActive ? "" : "group-hover:-translate-y-[0.5px] group-hover:scale-[1.1]"
-                                    }`}
-                                    style={{
-                                        transitionDuration: "var(--dur-micro)",
-                                        transitionTimingFunction: "var(--ease-snap)",
-                                        willChange: "transform",
-                                    }}
-                                >
+                                <span className="inline-flex shrink-0 items-center justify-center">
                                     <Icon size={13.5} strokeWidth={isActive ? 2 : 1.7} />
                                 </span>
                                 {isActive && (

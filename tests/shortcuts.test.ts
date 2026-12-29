@@ -6,7 +6,7 @@ import {
     formatKeycapLabel,
     formatShortcutParts,
     validateShortcutClient,
-} from "./shortcuts.ts";
+} from "../src/utils/shortcuts.ts";
 
 describe("shortcuts utility", () => {
     it("uses Alt+Shift+N as default global shortcut", () => {

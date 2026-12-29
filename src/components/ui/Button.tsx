@@ -12,13 +12,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     primary:
-        "rounded-full font-medium enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.96] disabled:opacity-35",
+        "rounded-full font-medium enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.97] disabled:opacity-35",
     secondary:
-        "rounded-full font-medium enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.96] disabled:opacity-40",
-    ghost: "rounded-full font-medium enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.95] disabled:opacity-35",
-    icon: "rounded-full enabled:hover:bg-(--surface-control-hover) enabled:hover:text-(--ink-primary) enabled:active:scale-[0.92] disabled:opacity-35",
+        "rounded-full font-medium enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.97] disabled:opacity-40",
+    ghost: "rounded-full font-medium enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.97] disabled:opacity-35",
+    icon: "rounded-full enabled:hover:bg-(--surface-control-hover) enabled:hover:text-(--ink-primary) enabled:active:scale-[0.96] disabled:opacity-35",
     "icon-primary":
-        "rounded-full enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.92] disabled:opacity-35",
+        "rounded-full enabled:hover:bg-(--btn-primary-hover) enabled:active:scale-[0.96] disabled:opacity-35",
 };
 
 const SIZE_CLASSES: Record<ButtonVariant, Record<ButtonSize, string>> = {

@@ -80,7 +80,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
     use std::thread;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
     use tauri::Emitter;
-    use windows::Foundation::TypedEventHandler;
+    use windows::Foundation::{EventRegistrationToken, TypedEventHandler};
     use windows::Media::Control::{
         CurrentSessionChangedEventArgs, GlobalSystemMediaTransportControlsSession,
         GlobalSystemMediaTransportControlsSessionManager,
@@ -89,6 +89,27 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
     };
     use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference, InputStreamOptions};
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+
+    struct AttachedSession {
+        session: GlobalSystemMediaTransportControlsSession,
+        media_token: Option<EventRegistrationToken>,
+        playback_token: Option<EventRegistrationToken>,
+        timeline_token: Option<EventRegistrationToken>,
+    }
+
+    impl Drop for AttachedSession {
+        fn drop(&mut self) {
+            if let Some(token) = self.media_token.take() {
+                let _ = self.session.RemoveMediaPropertiesChanged(token);
+            }
+            if let Some(token) = self.playback_token.take() {
+                let _ = self.session.RemovePlaybackInfoChanged(token);
+            }
+            if let Some(token) = self.timeline_token.take() {
+                let _ = self.session.RemoveTimelinePropertiesChanged(token);
+            }
+        }
+    }
 
     let state = Arc::new(Mutex::new(MediaState::default()));
     let state_for_worker = Arc::clone(&state);
@@ -138,6 +159,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
         let mut stale_thumbnail: Option<String> = None;
         let mut stale_polls: u8 = 0;
         let mut thumb_retries_left: u8 = 0;
+        let mut empty_meta_polls: u8 = 0;
 
         let pick_best_session =
             |mgr: &GlobalSystemMediaTransportControlsSessionManager| -> Option<GlobalSystemMediaTransportControlsSession> {
@@ -178,41 +200,54 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
         let attach_session = |mgr: &GlobalSystemMediaTransportControlsSessionManager,
                               tx_ev: &Sender<MediaCommand>|
-         -> Option<GlobalSystemMediaTransportControlsSession> {
+         -> Option<AttachedSession> {
             let session = pick_best_session(mgr)?;
 
             let tx1 = tx_ev.clone();
-            let _ = session.MediaPropertiesChanged(&TypedEventHandler::<
-                GlobalSystemMediaTransportControlsSession,
-                MediaPropertiesChangedEventArgs,
-            >::new(move |_, _| {
-                let _ = tx1.send(MediaCommand::Refresh {
-                    reload_thumbnail: true,
-                });
-                Ok(())
-            }));
+            let media_token = session
+                .MediaPropertiesChanged(&TypedEventHandler::<
+                    GlobalSystemMediaTransportControlsSession,
+                    MediaPropertiesChangedEventArgs,
+                >::new(move |_, _| {
+                    let _ = tx1.send(MediaCommand::Refresh {
+                        reload_thumbnail: true,
+                    });
+                    Ok(())
+                }))
+                .ok();
 
             let tx2 = tx_ev.clone();
-            let _ = session.PlaybackInfoChanged(&TypedEventHandler::<
-                GlobalSystemMediaTransportControlsSession,
-                PlaybackInfoChangedEventArgs,
-            >::new(move |_, _| {
-                let _ = tx2.send(MediaCommand::SessionChanged);
-                Ok(())
-            }));
+            let playback_token = session
+                .PlaybackInfoChanged(&TypedEventHandler::<
+                    GlobalSystemMediaTransportControlsSession,
+                    PlaybackInfoChangedEventArgs,
+                >::new(move |_, _| {
+                    let _ = tx2.send(MediaCommand::Refresh {
+                        reload_thumbnail: false,
+                    });
+                    Ok(())
+                }))
+                .ok();
 
             let tx3 = tx_ev.clone();
-            let _ = session.TimelinePropertiesChanged(&TypedEventHandler::<
-                GlobalSystemMediaTransportControlsSession,
-                TimelinePropertiesChangedEventArgs,
-            >::new(move |_, _| {
-                let _ = tx3.send(MediaCommand::Refresh {
-                    reload_thumbnail: false,
-                });
-                Ok(())
-            }));
+            let timeline_token = session
+                .TimelinePropertiesChanged(&TypedEventHandler::<
+                    GlobalSystemMediaTransportControlsSession,
+                    TimelinePropertiesChangedEventArgs,
+                >::new(move |_, _| {
+                    let _ = tx3.send(MediaCommand::Refresh {
+                        reload_thumbnail: false,
+                    });
+                    Ok(())
+                }))
+                .ok();
 
-            Some(session)
+            Some(AttachedSession {
+                session,
+                media_token,
+                playback_token,
+                timeline_token,
+            })
         };
 
         let read_thumbnail = |thumb_ref: &IRandomAccessStreamReference| -> Option<String> {
@@ -249,13 +284,14 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                 .unwrap_or(0)
         };
 
-        let read_and_publish = |session_opt: &Option<GlobalSystemMediaTransportControlsSession>,
+        let read_and_publish = |session_opt: &Option<AttachedSession>,
                                 track_key_cache: &mut String,
                                 app_id_cache: &mut String,
                                 thumb_cache: &mut Option<String>,
                                 stale_thumb_cache: &mut Option<String>,
                                 stale_poll_count: &mut u8,
                                 retries_left: &mut u8,
+                                empty_polls: &mut u8,
                                 reload_thumbnail: bool,
                                 force_emit: bool| {
             let next_state = match session_opt {
@@ -266,9 +302,11 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     *stale_thumb_cache = None;
                     *stale_poll_count = 0;
                     *retries_left = 0;
-                    MediaState::default()
+                    *empty_polls = 0;
+                    Some(MediaState::default())
                 }
-                Some(session) => {
+                Some(attached) => {
+                    let session = &attached.session;
                     let app_id = session
                         .SourceAppUserModelId()
                         .map(|s| s.to_string())
@@ -289,14 +327,27 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     };
 
                     if title.is_empty() && artist.is_empty() {
-                        track_key_cache.clear();
-                        app_id_cache.clear();
-                        *thumb_cache = None;
-                        *stale_thumb_cache = None;
-                        *stale_poll_count = 0;
-                        *retries_left = 0;
-                        MediaState::default()
+                        let had_active_session = state_for_worker
+                            .lock()
+                            .map(|g| g.has_session)
+                            .unwrap_or(false);
+
+                        if had_active_session && *empty_polls < 4 {
+                            *empty_polls = empty_polls.saturating_add(1);
+                            *retries_left = (*retries_left).max(4);
+                            None
+                        } else {
+                            track_key_cache.clear();
+                            app_id_cache.clear();
+                            *thumb_cache = None;
+                            *stale_thumb_cache = None;
+                            *stale_poll_count = 0;
+                            *retries_left = 0;
+                            *empty_polls = 0;
+                            Some(MediaState::default())
+                        }
                     } else {
+                        *empty_polls = 0;
                         let track_key = format!("{app_id}\0{title}\0{artist}\0{album}");
                         let track_or_app_changed =
                             track_key != *track_key_cache || app_id != *app_id_cache;
@@ -392,7 +443,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                 },
                             );
 
-                        MediaState {
+                        Some(MediaState {
                             has_session: true,
                             title,
                             artist,
@@ -406,9 +457,13 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             thumbnail: thumb_cache.clone(),
                             last_updated_ms: now_ms(),
                             source_app_id: app_id_cache.clone(),
-                        }
+                        })
                     }
                 }
+            };
+
+            let Some(next_state) = next_state else {
+                return;
             };
 
             let should_emit = {
@@ -439,12 +494,17 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
             &mut stale_thumbnail,
             &mut stale_polls,
             &mut thumb_retries_left,
+            &mut empty_meta_polls,
             true,
             true,
         );
 
         loop {
-            let poll_ms = if thumb_retries_left > 0 { 650 } else { 1200 };
+            let poll_ms = if thumb_retries_left > 0 || empty_meta_polls > 0 {
+                450
+            } else {
+                1200
+            };
 
             match rx.recv_timeout(Duration::from_millis(poll_ms)) {
                 Ok(cmd) => {
@@ -452,76 +512,77 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     let mut reload_thumb = false;
                     let mut force_emit = false;
 
-                    let handle_cmd =
-                        |c: MediaCommand,
-                         sess: &mut Option<GlobalSystemMediaTransportControlsSession>,
-                         app_id_cache: &mut String,
-                         track_key_cache: &mut String,
-                         thumb_cache: &mut Option<String>,
-                         retries: &mut u8,
-                         refresh: &mut bool,
-                         rel_thumb: &mut bool,
-                         force: &mut bool| match c {
-                            MediaCommand::SessionChanged => {
-                                let next_sess = attach_session(&manager, &tx_for_events);
-                                let next_app_id = next_sess
-                                    .as_ref()
-                                    .and_then(|s| s.SourceAppUserModelId().ok())
-                                    .map(|s| s.to_string())
-                                    .unwrap_or_default();
+                    let handle_cmd = |c: MediaCommand,
+                                      sess: &mut Option<AttachedSession>,
+                                      app_id_cache: &mut String,
+                                      track_key_cache: &mut String,
+                                      thumb_cache: &mut Option<String>,
+                                      retries: &mut u8,
+                                      refresh: &mut bool,
+                                      rel_thumb: &mut bool,
+                                      force: &mut bool| match c
+                    {
+                        MediaCommand::SessionChanged => {
+                            let next_sess = attach_session(&manager, &tx_for_events);
+                            let next_app_id = next_sess
+                                .as_ref()
+                                .and_then(|s| s.session.SourceAppUserModelId().ok())
+                                .map(|s| s.to_string())
+                                .unwrap_or_default();
 
-                                if next_app_id != *app_id_cache {
-                                    track_key_cache.clear();
-                                    app_id_cache.clear();
-                                    *thumb_cache = None;
-                                    *retries = 10;
-                                }
+                            if next_app_id != *app_id_cache {
+                                track_key_cache.clear();
+                                app_id_cache.clear();
+                                *thumb_cache = None;
+                                *retries = 10;
+                            }
 
-                                *sess = next_sess;
-                                *refresh = true;
+                            *sess = next_sess;
+                            *refresh = true;
+                            *rel_thumb = true;
+                            *force = true;
+                        }
+                        MediaCommand::Refresh { reload_thumbnail } => {
+                            *refresh = true;
+                            if reload_thumbnail {
                                 *rel_thumb = true;
+                            }
+                        }
+                        MediaCommand::PlayPause => {
+                            if let Some(s) = sess {
+                                let _ = s.session.TryTogglePlayPauseAsync().and_then(|op| op.get());
+                                *refresh = true;
                                 *force = true;
                             }
-                            MediaCommand::Refresh { reload_thumbnail } => {
+                        }
+                        MediaCommand::Next => {
+                            if let Some(s) = sess {
+                                let _ = s.session.TrySkipNextAsync().and_then(|op| op.get());
                                 *refresh = true;
-                                if reload_thumbnail {
-                                    *rel_thumb = true;
-                                }
+                                *rel_thumb = true;
+                                *retries = 10;
                             }
-                            MediaCommand::PlayPause => {
-                                if let Some(s) = sess {
-                                    let _ = s.TryTogglePlayPauseAsync().and_then(|op| op.get());
-                                    *refresh = true;
-                                    *force = true;
-                                }
+                        }
+                        MediaCommand::Previous => {
+                            if let Some(s) = sess {
+                                let _ = s.session.TrySkipPreviousAsync().and_then(|op| op.get());
+                                *refresh = true;
+                                *rel_thumb = true;
+                                *retries = 10;
                             }
-                            MediaCommand::Next => {
-                                if let Some(s) = sess {
-                                    let _ = s.TrySkipNextAsync().and_then(|op| op.get());
-                                    *refresh = true;
-                                    *rel_thumb = true;
-                                    *retries = 4;
-                                }
+                        }
+                        MediaCommand::Seek(secs) => {
+                            if let Some(s) = sess {
+                                let ticks = (secs.max(0.0) * 10_000_000.0).round() as i64;
+                                let _ = s
+                                    .session
+                                    .TryChangePlaybackPositionAsync(ticks)
+                                    .and_then(|op| op.get());
+                                *refresh = true;
+                                *force = true;
                             }
-                            MediaCommand::Previous => {
-                                if let Some(s) = sess {
-                                    let _ = s.TrySkipPreviousAsync().and_then(|op| op.get());
-                                    *refresh = true;
-                                    *rel_thumb = true;
-                                    *retries = 4;
-                                }
-                            }
-                            MediaCommand::Seek(secs) => {
-                                if let Some(s) = sess {
-                                    let ticks = (secs.max(0.0) * 10_000_000.0).round() as i64;
-                                    let _ = s
-                                        .TryChangePlaybackPositionAsync(ticks)
-                                        .and_then(|op| op.get());
-                                    *refresh = true;
-                                    *force = true;
-                                }
-                            }
-                        };
+                        }
+                    };
 
                     handle_cmd(
                         cmd,
@@ -558,6 +619,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             &mut stale_thumbnail,
                             &mut stale_polls,
                             &mut thumb_retries_left,
+                            &mut empty_meta_polls,
                             reload_thumb,
                             force_emit,
                         );
@@ -573,7 +635,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
                     let current_is_playing = current_session
                         .as_ref()
-                        .and_then(|s| s.GetPlaybackInfo().ok())
+                        .and_then(|s| s.session.GetPlaybackInfo().ok())
                         .and_then(|i| i.PlaybackStatus().ok())
                         .map(|st| {
                             st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
@@ -588,17 +650,21 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                         })
                         .unwrap_or(false);
 
-                    if best_app != cached_app_id || (!current_is_playing && best_is_playing) {
+                    let session_switched =
+                        best_app != cached_app_id || (!current_is_playing && best_is_playing);
+
+                    if session_switched {
                         current_session = attach_session(&manager, &tx_for_events);
                         cached_track_key.clear();
                         cached_app_id.clear();
                         stale_thumbnail = cached_thumbnail.clone();
                         stale_polls = 0;
                         cached_thumbnail = None;
+                        empty_meta_polls = 0;
                         thumb_retries_left = 10;
                     }
 
-                    if current_session.is_some() {
+                    if current_session.is_some() || session_switched {
                         let should_reload = thumb_retries_left > 0;
                         read_and_publish(
                             &current_session,
@@ -608,8 +674,9 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             &mut stale_thumbnail,
                             &mut stale_polls,
                             &mut thumb_retries_left,
+                            &mut empty_meta_polls,
                             should_reload,
-                            false,
+                            session_switched,
                         );
                     }
                 }
