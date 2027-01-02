@@ -1,7 +1,12 @@
 import gsap from "gsap";
-import { Check, Coffee, Pause, Play, RotateCcw } from "lucide-react";
+import { Check, Coffee, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { formatTimeMs, getPresetDurationsMs, useFocusStore, type FocusPreset } from "../../../stores/useFocusStore";
+import {
+    formatTimeMs,
+    getBreakDurationMsForCycle,
+    useFocusStore,
+    type FocusPreset,
+} from "../../../stores/useFocusStore";
 import { EASE_FLUID, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../../styles/motion";
 import { Button } from "../../ui/Button";
 import { SegmentedControl, type SegmentedOption } from "../../ui/SegmentedControl";
@@ -24,6 +29,7 @@ export function FocusModule() {
     const setPreset = useFocusStore((s) => s.setPreset);
     const toggleStartPause = useFocusStore((s) => s.toggleStartPause);
     const reset = useFocusStore((s) => s.reset);
+    const extendFocus = useFocusStore((s) => s.extendFocus);
     const skipToNextFocus = useFocusStore((s) => s.skipToNextFocus);
 
     const actionIconRef = useRef<HTMLSpanElement>(null);
@@ -79,13 +85,14 @@ export function FocusModule() {
         }
     };
 
-    const breakMinutes = getPresetDurationsMs(preset).breakMs / 60000;
+    const isLongBreakNext = cycle >= totalCycles;
+    const breakMinutes = Math.round(getBreakDurationMsForCycle(preset, cycle, totalCycles) / 60000);
     const remainingProgress = durationMs > 0 ? Math.min(1, Math.max(0, remainingMs / durationMs)) : 0;
 
     const subtitle = (() => {
         if (status === "completed") return "Ciclo concluído";
         if (phase === "break") {
-            return status === "paused" ? "Pausa pausada" : "Pausa";
+            return status === "paused" ? "Pausa interrompida" : isLongBreakNext ? "Pausa longa" : "Pausa";
         }
         if (status === "running") return "Em foco";
         if (status === "paused") return "Pausado";
@@ -93,13 +100,14 @@ export function FocusModule() {
     })();
 
     const primaryLabel = (() => {
-        if (status === "completed") return "Iniciar pausa";
+        if (status === "completed") return isLongBreakNext ? "Pausa longa" : "Iniciar pausa";
         if (status === "running") return "Pausar";
         if (status === "paused") return "Retomar";
         return "Iniciar";
     })();
 
     const isResettable = status !== "idle" || phase === "break";
+    const canExtend = phase === "focus" && (status === "completed" || status === "running");
 
     return (
         <div className="flex h-full w-full flex-col justify-between gap-3">
@@ -130,7 +138,12 @@ export function FocusModule() {
                             {formatTimeMs(remainingMs)}
                         </p>
                         <div className="mt-1.5 flex items-center gap-2">
-                            <p className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
+                            <p
+                                role="status"
+                                aria-live="polite"
+                                className="truncate text-[11px] leading-none"
+                                style={{ color: "var(--ink-tertiary)" }}
+                            >
                                 {subtitle}
                             </p>
                             <div
@@ -159,31 +172,53 @@ export function FocusModule() {
                     </div>
                 </div>
 
-                <SegmentedControl
-                    options={PRESET_OPTIONS}
-                    value={preset}
-                    onChange={setPreset}
-                    ariaLabel="Duração do ciclo"
-                    shape="pill"
-                />
+                <div
+                    className={status === "running" ? "pointer-events-none opacity-45" : undefined}
+                    title={status === "running" ? "Pause o ciclo para alterar a duração" : undefined}
+                >
+                    <SegmentedControl
+                        options={PRESET_OPTIONS}
+                        value={preset}
+                        onChange={setPreset}
+                        ariaLabel="Duração do ciclo"
+                        shape="pill"
+                    />
+                </div>
             </div>
 
             <div data-layer="footer" className="flex h-8 w-full items-center justify-between gap-3">
                 <span className="truncate text-[11px] leading-none" style={{ color: "var(--ink-tertiary)" }}>
-                    Pausa · {breakMinutes} min
+                    {isLongBreakNext ? "Pausa longa" : "Pausa"} · {breakMinutes} min
                 </span>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
+                    {canExtend && (
+                        <Button
+                            variant="secondary"
+                            size="md"
+                            onClick={() => extendFocus(5)}
+                            aria-label="Adicionar 5 minutos de foco"
+                            title="Estender foco em +5 minutos"
+                            className="px-2.5 text-[12px]"
+                        >
+                            <Plus size={12} strokeWidth={2} />
+                            5m
+                        </Button>
+                    )}
+
                     <Button
-                        variant="secondary"
+                        variant="icon"
                         size="md"
                         disabled={!isResettable}
                         onClick={handleResetOrSkip}
                         aria-label={status === "completed" ? "Pular pausa" : "Reiniciar ciclo"}
                         title={status === "completed" ? "Pular pausa" : "Reiniciar"}
-                        className="w-8 px-0"
+                        style={{
+                            background: "var(--surface-control)",
+                            border: "1px solid var(--border-subtle)",
+                        }}
                     >
-                        <RotateCcw size={13.5} strokeWidth={1.75} />
+                        <RotateCcw size={13.5} strokeWidth={1.8} />
                     </Button>
 
                     <Button variant="primary" size="md" onClick={toggleStartPause}>

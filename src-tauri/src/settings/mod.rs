@@ -5,51 +5,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PillConfig {
-    pub enabled: bool,
-    pub anchor: AnchorPosition,
-}
-
-impl Default for PillConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            anchor: AnchorPosition::TopCenter,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PillsSettings {
-    pub media: PillConfig,
-    pub shelf: PillConfig,
-    pub focus: PillConfig,
-}
-
-impl Default for PillsSettings {
-    fn default() -> Self {
-        Self {
-            media: PillConfig {
-                enabled: true,
-                anchor: AnchorPosition::TopCenter,
-            },
-            shelf: PillConfig {
-                enabled: true,
-                anchor: AnchorPosition::CenterLeft,
-            },
-            focus: PillConfig {
-                enabled: true,
-                anchor: AnchorPosition::CenterRight,
-            },
-        }
-    }
-}
+pub const MIN_OPACITY: f64 = 0.68;
+pub const MAX_OPACITY: f64 = 1.0;
 
 fn default_opacity() -> f64 {
-    0.82
+    0.86
+}
+
+fn default_focus_sound() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -57,16 +21,18 @@ fn default_opacity() -> f64 {
 pub struct AppSettings {
     pub theme: String,
     pub monitor_index: usize,
-    pub top_margin: f64,
     pub auto_hide_fullscreen: bool,
     pub autostart: bool,
     pub global_shortcut: String,
     pub anchor: AnchorPosition,
-    pub pills: PillsSettings,
     #[serde(default = "default_opacity")]
     pub opacity: f64,
     #[serde(default)]
     pub hide_from_capture: bool,
+    #[serde(default = "default_focus_sound")]
+    pub focus_sound_enabled: bool,
+    #[serde(default)]
+    pub focus_pause_media_on_done: bool,
 }
 
 impl Default for AppSettings {
@@ -74,14 +40,14 @@ impl Default for AppSettings {
         Self {
             theme: "smoked".to_string(),
             monitor_index: 0,
-            top_margin: 0.0,
             auto_hide_fullscreen: true,
             autostart: false,
             global_shortcut: "Alt+Shift+N".to_string(),
             anchor: AnchorPosition::TopCenter,
-            pills: PillsSettings::default(),
-            opacity: 0.82,
+            opacity: default_opacity(),
             hide_from_capture: false,
+            focus_sound_enabled: default_focus_sound(),
+            focus_pause_media_on_done: false,
         }
     }
 }
@@ -108,8 +74,13 @@ pub fn load_settings(app: &AppHandle) -> AppSettings {
         return AppSettings::default();
     };
     match fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str::<AppSettings>(content.trim_start_matches('\u{feff}'))
-            .unwrap_or_default(),
+        Ok(content) => {
+            let mut parsed =
+                serde_json::from_str::<AppSettings>(content.trim_start_matches('\u{feff}'))
+                    .unwrap_or_default();
+            parsed.opacity = parsed.opacity.clamp(MIN_OPACITY, MAX_OPACITY);
+            parsed
+        }
         Err(_) => AppSettings::default(),
     }
 }
@@ -121,7 +92,12 @@ pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), Stri
     }
     let json = serde_json::to_string_pretty(settings)
         .map_err(|e| format!("Falha ao serializar config: {e}"))?;
-    fs::write(&path, json).map_err(|e| format!("Falha ao salvar settings.json: {e}"))?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, json).map_err(|e| format!("Falha ao gravar settings.json.tmp: {e}"))?;
+    fs::rename(&tmp_path, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        format!("Falha ao substituir settings.json: {e}")
+    })?;
     Ok(())
 }
 
@@ -177,7 +153,7 @@ mod tests {
 
         let custom = AppSettings {
             global_shortcut: "Ctrl+Shift+Space".to_string(),
-            top_margin: 14.0,
+            opacity: 0.9,
             ..AppSettings::default()
         };
 
@@ -193,11 +169,11 @@ mod tests {
     }
 
     #[test]
-    fn missing_shortcut_field_falls_back_to_default() {
-        let partial = r#"{ "theme": "crystal", "topMargin": 10.0 }"#;
+    fn missing_shortcut_and_legacy_fields_load_cleanly() {
+        let partial = r#"{ "theme": "crystal", "topMargin": 10.0, "pills": { "media": { "enabled": true, "anchor": "top-left" } } }"#;
         let parsed: AppSettings = serde_json::from_str(partial).unwrap();
         assert_eq!(parsed.theme, "crystal");
-        assert_eq!(parsed.top_margin, 10.0);
         assert_eq!(parsed.global_shortcut, "Alt+Shift+N");
+        assert!(parsed.focus_sound_enabled);
     }
 }

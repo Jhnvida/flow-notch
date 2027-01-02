@@ -11,34 +11,27 @@ use shortcuts::ShortcutManagerState;
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
-use windows::{
-    AnchorPosition, AnchorState, DraggingState, IslandBounds, IslandBoundsState, PillRectsState,
-    ShelfDragOutState, UserHiddenState,
-};
+use windows::{DraggingState, PillRectsState, ShelfDragOutState, UserHiddenState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let bounds_arc = Arc::new(Mutex::new(IslandBounds::default()));
     let pill_rects_arc = Arc::new(Mutex::new(Vec::new()));
     let pill_rects_for_watcher = Arc::clone(&pill_rects_arc);
     let user_hidden_arc = Arc::new(AtomicBool::new(false));
     let user_hidden_for_fs = Arc::clone(&user_hidden_arc);
-    let anchor_arc = Arc::new(Mutex::new(AnchorPosition::TopCenter));
-    let anchor_for_setup = Arc::clone(&anchor_arc);
     let dragging_arc = Arc::new(AtomicBool::new(false));
     let dragging_for_watcher = Arc::clone(&dragging_arc);
     let shelf_drag_out_arc = Arc::new(AtomicBool::new(false));
     let shelf_drag_out_for_watcher = Arc::clone(&shelf_drag_out_arc);
 
+    shelf::cleanup_temp_dir();
+
     tauri::Builder::default()
-        .manage(IslandBoundsState(bounds_arc))
         .manage(PillRectsState(pill_rects_arc))
         .manage(UserHiddenState(user_hidden_arc))
-        .manage(AnchorState(anchor_arc))
         .manage(DraggingState(dragging_arc))
         .manage(ShelfDragOutState(shelf_drag_out_arc))
         .manage(ShortcutManagerState::default())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -71,16 +64,10 @@ pub fn run() {
                 eprintln!("Falha ao configurar System Tray: {err}");
             }
 
-            if let Ok(mut anchor_guard) = anchor_for_setup.lock() {
-                *anchor_guard = loaded_settings.anchor;
-            }
-
             if let Some(main_window) = app.get_webview_window("main") {
-                if let Err(err) = windows::position_on_monitor(
+                if let Err(err) = windows::position_overlay_on_monitor(
                     &main_window,
                     loaded_settings.monitor_index,
-                    loaded_settings.top_margin,
-                    loaded_settings.anchor,
                 ) {
                     eprintln!("Falha ao posicionar janela no monitor configurado: {err}");
                 }
@@ -93,6 +80,7 @@ pub fn run() {
                 ) {
                     eprintln!("Falha ao aplicar afinidade de captura Win32: {err}");
                 }
+                let _ = main_window.show();
 
                 let win_for_dpi = main_window.clone();
                 let settings_for_dpi = Arc::clone(&settings_for_fs);
@@ -100,12 +88,8 @@ pub fn run() {
                     if let tauri::WindowEvent::ScaleFactorChanged { .. } = event
                         && let Ok(cfg) = settings_for_dpi.lock()
                     {
-                        let _ = windows::position_on_monitor(
-                            &win_for_dpi,
-                            cfg.monitor_index,
-                            cfg.top_margin,
-                            cfg.anchor,
-                        );
+                        let _ =
+                            windows::position_overlay_on_monitor(&win_for_dpi, cfg.monitor_index);
                     }
                 });
 
@@ -124,22 +108,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::ping,
-            commands::set_island_bounds,
             commands::set_pill_rects,
             commands::pill_set_dragging,
-            commands::pill_set_anchor,
             commands::media_get_state,
             commands::media_play_pause,
             commands::media_next,
             commands::media_previous,
             commands::media_seek,
-            commands::audio_get_volume,
+            commands::media_list_sessions,
+            commands::media_select_session,
             commands::audio_adjust_volume,
+            commands::audio_toggle_mute,
+            commands::mic_get_state,
+            commands::mic_toggle_mute,
             commands::shelf_inspect_files,
             commands::shelf_validate_paths,
             commands::shelf_reveal_in_explorer,
             commands::shelf_set_dragging_out,
+            commands::shelf_materialize_temp,
+            commands::shelf_remove_temp,
             commands::settings_get,
             commands::settings_get_effective_theme,
             commands::settings_list_monitors,
@@ -150,8 +137,8 @@ pub fn run() {
             commands::shortcut_reset,
             commands::shortcut_suspend,
             commands::shortcut_resume,
-            commands::window_drag_start,
             commands::window_set_anchor,
+            commands::window_toggle_visibility,
             commands::window_set_keyboard_capture,
             commands::app_quit
         ])

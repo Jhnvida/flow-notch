@@ -1,7 +1,7 @@
 pub mod fullscreen;
-pub mod snap;
+pub mod monitor;
 
-pub use snap::{AnchorPosition, AnchorState, DraggingState};
+pub use monitor::{AnchorPosition, DraggingState};
 
 use crate::settings::MonitorInfo;
 use serde::{Deserialize, Serialize};
@@ -10,21 +10,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use tauri::{Emitter, PhysicalPosition, PhysicalSize, WebviewWindow};
-
-#[derive(Debug, Clone, Copy)]
-pub struct IslandBounds {
-    pub width: f64,
-    pub height: f64,
-}
-
-impl Default for IslandBounds {
-    fn default() -> Self {
-        Self {
-            width: 240.0,
-            height: 32.0,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +21,6 @@ pub struct PillRect {
     pub height: f64,
 }
 
-pub struct IslandBoundsState(pub Arc<Mutex<IslandBounds>>);
 pub struct PillRectsState(pub Arc<Mutex<Vec<PillRect>>>);
 pub struct UserHiddenState(pub Arc<AtomicBool>);
 pub struct ShelfDragOutState(pub Arc<AtomicBool>);
@@ -83,7 +67,7 @@ pub fn position_overlay_on_monitor(
     window: &WebviewWindow,
     monitor_index: usize,
 ) -> tauri::Result<()> {
-    let Some((work, _scale_factor)) = snap::get_monitor_work_area(window, monitor_index) else {
+    let Some((work, _scale_factor)) = monitor::get_monitor_work_area(window, monitor_index) else {
         return Ok(());
     };
 
@@ -92,15 +76,6 @@ pub fn position_overlay_on_monitor(
     window.set_size(PhysicalSize::new(w, h))?;
     window.set_position(PhysicalPosition::new(work.left, work.top))?;
     Ok(())
-}
-
-pub fn position_on_monitor(
-    window: &WebviewWindow,
-    monitor_index: usize,
-    _edge_margin_logical: f64,
-    _anchor: AnchorPosition,
-) -> tauri::Result<()> {
-    position_overlay_on_monitor(window, monitor_index)
 }
 
 #[cfg(windows)]
@@ -212,8 +187,6 @@ pub fn bring_to_front_for_tray_menu(window: &WebviewWindow) -> tauri::Result<()>
     let hwnd = HWND(raw_hwnd.0);
 
     unsafe {
-        // Focusing the overlay dismisses the Windows 11 hidden-icons overflow flyout
-        // (TopLevelWindowForOverflowXamlIsland) so the tray menu is never occluded behind it.
         let _ = SetForegroundWindow(hwnd);
         let _ = SetWindowPos(
             hwnd,
@@ -250,7 +223,7 @@ pub fn start_click_through_watcher(
     use std::time::Duration;
     use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, IsWindow};
 
     let _ = window.set_ignore_cursor_events(true);
 
@@ -262,21 +235,30 @@ pub fn start_click_through_watcher(
         let hwnd = HWND(raw_hwnd.0);
         let mut was_inside = false;
         let mut was_lbutton_down = false;
+        let mut ignoring_cursor = true;
 
         loop {
+            if unsafe { !IsWindow(hwnd).as_bool() } {
+                break;
+            }
+
             if shelf_drag_out_state.load(Ordering::Relaxed) {
                 if was_inside {
                     was_inside = false;
                 }
-                let _ = window.set_ignore_cursor_events(true);
+                if !ignoring_cursor {
+                    let _ = window.set_ignore_cursor_events(true);
+                    ignoring_cursor = true;
+                }
                 thread::sleep(Duration::from_millis(16));
                 continue;
             }
 
             if dragging_state.load(Ordering::Relaxed) {
-                if !was_inside {
+                if !was_inside || ignoring_cursor {
                     let _ = window.set_ignore_cursor_events(false);
                     was_inside = true;
+                    ignoring_cursor = false;
                 }
                 thread::sleep(Duration::from_millis(16));
                 continue;
@@ -304,26 +286,30 @@ pub fn start_click_through_watcher(
 
                 let mut raw_inside = false;
                 let mut has_tray_menu = false;
+                let mut inside_tray_menu = false;
                 for r in &rects {
-                    if r.id == "tray-menu" {
+                    let is_tray = r.id == "tray-menu";
+                    if is_tray {
                         has_tray_menu = true;
                     }
-                    let pad = if is_lbutton && r.id == "shelf" {
+                    let pad = if is_lbutton && r.id == "notch" {
                         22.0
                     } else {
                         6.0
                     };
-                    if rel_x >= r.x - pad
+                    let hit = rel_x >= r.x - pad
                         && rel_x <= r.x + r.width + pad
                         && rel_y >= r.y - pad
-                        && rel_y <= r.y + r.height + pad
-                    {
+                        && rel_y <= r.y + r.height + pad;
+                    if hit {
                         raw_inside = true;
-                        break;
+                        if is_tray {
+                            inside_tray_menu = true;
+                        }
                     }
                 }
 
-                if has_tray_menu && !raw_inside && is_lbutton && !was_lbutton_down {
+                if has_tray_menu && !inside_tray_menu && is_lbutton && !was_lbutton_down {
                     let _ = window.emit("tray://context-menu-dismiss", ());
                 }
                 was_lbutton_down = is_lbutton;
@@ -332,7 +318,11 @@ pub fn start_click_through_watcher(
 
                 if is_inside != was_inside {
                     was_inside = is_inside;
-                    let _ = window.set_ignore_cursor_events(!is_inside);
+                    let next_ignore = !is_inside;
+                    if next_ignore != ignoring_cursor {
+                        let _ = window.set_ignore_cursor_events(next_ignore);
+                        ignoring_cursor = next_ignore;
+                    }
                     if !is_inside {
                         let _ = window.emit("island://cursor-outside", ());
                     }

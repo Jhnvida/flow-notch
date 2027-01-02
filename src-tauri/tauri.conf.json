@@ -22,11 +22,11 @@
                 "skipTaskbar": true,
                 "resizable": false,
                 "shadow": false,
-                "visible": true
+                "visible": false
             }
         ],
         "security": {
-            "csp": null
+            "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost"
         }
     },
     "bundle": {
@@ -35,8 +35,8 @@
         "publisher": "Jhnvida",
         "copyright": "Copyright © 2026 Jhnvida",
         "license": "MIT",
-        "shortDescription": "Ilha flutuante inteligente em Liquid Glass para Windows",
-        "longDescription": "FlowNotch é uma ilha flutuante inteligente em Liquid Glass para Windows 10 e 11 com controle universal de mídia (SMTC), bandeja temporária de arquivos (File Shelf) e Modo Foco (Pomodoro).",
+        "shortDescription": "Notch inteligente modular para Windows",
+        "longDescription": "FlowNotch é um notch flutuante inteligente em Monochrome Architectural Glass para Windows 10 e 11 com controle universal de mídia (SMTC + WASAPI), bandeja temporária de arquivos e clipboard (File Shelf), sensor de microfone e Modo Foco (Pomodoro).",
         "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
         "windows": {
             "nsis": {

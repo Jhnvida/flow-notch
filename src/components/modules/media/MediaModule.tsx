@@ -1,8 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import gsap from "gsap";
-import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { Music, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeconds, useMediaStore } from "../../../stores/useMediaStore";
 import { EASE_FLUID, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../../styles/motion";
+import { logIpcError } from "../../../utils/ipc";
 import { Button } from "../../ui/Button";
 import { CrossfadeImage } from "../../ui/CrossfadeImage";
 import { EmptyState } from "../../ui/EmptyState";
@@ -22,11 +24,14 @@ export function MediaModule() {
     const canNext = useMediaStore((s) => s.canNext);
     const canPrevious = useMediaStore((s) => s.canPrevious);
     const lastUpdatedMs = useMediaStore((s) => s.lastUpdatedMs);
+    const sourceAppName = useMediaStore((s) => s.sourceAppName);
+    const sessions = useMediaStore((s) => s.sessions);
 
     const playPause = useMediaStore((s) => s.playPause);
     const next = useMediaStore((s) => s.next);
     const previous = useMediaStore((s) => s.previous);
     const seek = useMediaStore((s) => s.seek);
+    const selectSession = useMediaStore((s) => s.selectSession);
 
     const playIconRef = useRef<HTMLSpanElement>(null);
     const metaRef = useRef<HTMLDivElement>(null);
@@ -34,6 +39,7 @@ export function MediaModule() {
     const prevTrackKeyRef = useRef(`${title}::${artist}`);
     const [displayPos, setDisplayPos] = useState(positionSecs);
     const [isScrubbing, setIsScrubbing] = useState(false);
+    const [isMuted, setIsMuted] = useState(false);
 
     useEffect(() => {
         if (!playInitRef.current) {
@@ -97,6 +103,21 @@ export function MediaModule() {
         return () => window.clearInterval(id);
     }, [hasSession, isPlaying, isScrubbing, positionSecs, durationSecs, lastUpdatedMs]);
 
+    const handleToggleMute = () => {
+        void invoke<{ level: number; muted: boolean }>("audio_toggle_mute")
+            .then((res) => setIsMuted(res.muted))
+            .catch((err) => logIpcError("audio_toggle_mute", err));
+    };
+
+    const handleCycleSession = () => {
+        if (sessions.length <= 1) return;
+        const activeIdx = sessions.findIndex((s) => s.isActive);
+        const nextSession = sessions[(activeIdx + 1) % sessions.length];
+        if (nextSession) {
+            selectSession(nextSession.appId);
+        }
+    };
+
     if (!hasSession) {
         return (
             <div data-layer="body" className="flex h-full w-full items-center">
@@ -110,6 +131,7 @@ export function MediaModule() {
     }
 
     const seekable = canSeek && durationSecs > 0;
+    const hasMultipleSessions = sessions.length > 1;
 
     return (
         <div className="flex h-full w-full flex-col justify-between gap-2.5">
@@ -140,12 +162,34 @@ export function MediaModule() {
                 )}
 
                 <div ref={metaRef} className="flex min-w-0 flex-1 flex-col justify-center">
-                    <p
-                        className="font-display truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
-                        style={{ color: "var(--ink-primary)" }}
-                    >
-                        {title || "Mídia em reprodução"}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                        <p
+                            className="font-display truncate text-[14px] leading-snug font-semibold tracking-[-0.015em]"
+                            style={{ color: "var(--ink-primary)" }}
+                        >
+                            {title || "Mídia em reprodução"}
+                        </p>
+                        {sourceAppName &&
+                            (hasMultipleSessions ? (
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    data-no-window-drag
+                                    onClick={handleCycleSession}
+                                    title={`Alternar player (${sessions.length} ativos)`}
+                                    className="h-5 px-2 text-[10.5px]"
+                                >
+                                    {sourceAppName} · {sessions.length}
+                                </Button>
+                            ) : (
+                                <span
+                                    className="shrink-0 text-[10.5px] leading-none"
+                                    style={{ color: "var(--ink-tertiary)" }}
+                                >
+                                    {sourceAppName}
+                                </span>
+                            ))}
+                    </div>
                     <p className="mt-0.5 truncate text-[13px] leading-snug" style={{ color: "var(--ink-secondary)" }}>
                         {artist || "Reproduzindo no Windows"}
                     </p>
@@ -188,7 +232,7 @@ export function MediaModule() {
                     </span>
                 </div>
 
-                <div className="flex h-8 w-full items-center justify-center gap-3">
+                <div className="relative flex h-8 w-full items-center justify-center gap-3">
                     <Button
                         variant="icon"
                         size="md"
@@ -216,6 +260,22 @@ export function MediaModule() {
 
                     <Button variant="icon" size="md" disabled={!canNext} onClick={next} aria-label="Próxima faixa">
                         <SkipForward size={15} strokeWidth={1.75} />
+                    </Button>
+
+                    <Button
+                        variant="icon"
+                        size="sm"
+                        active={isMuted}
+                        data-no-window-drag
+                        onClick={handleToggleMute}
+                        aria-label={isMuted ? "Ativar som" : "Silenciar mídia"}
+                        aria-pressed={isMuted}
+                        title={
+                            isMuted ? "Ativar som (role para ajustar volume)" : "Silenciar (role para ajustar volume)"
+                        }
+                        className="absolute right-0"
+                    >
+                        {isMuted ? <VolumeX size={14} strokeWidth={1.8} /> : <Volume2 size={14} strokeWidth={1.8} />}
                     </Button>
                 </div>
             </div>

@@ -10,20 +10,18 @@ export function CompactFocus({ vertical = false }: { vertical?: boolean }) {
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-between py-3.5">
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 py-2.5">
                 <CircularProgress
                     progress={remainingProgress}
-                    size={18}
-                    strokeWidth={2}
+                    size={14}
+                    strokeWidth={1.8}
                     muted={status === "paused"}
                 />
 
                 <span
-                    className="tabular-nums text-[13px] leading-[1.2] font-medium tracking-[-0.02em]"
+                    className="tabular-nums text-[10px] leading-none font-medium tracking-[-0.02em]"
                     style={{
                         color: status === "paused" ? "var(--ink-secondary)" : "var(--ink-primary)",
-                        writingMode: "vertical-rl",
-                        textOrientation: "mixed",
                     }}
                 >
                     {formatTimeMs(remainingMs)}
@@ -33,16 +31,16 @@ export function CompactFocus({ vertical = false }: { vertical?: boolean }) {
     }
 
     return (
-        <div className="flex h-full w-full items-center justify-between px-3.5">
+        <div className="flex h-full w-full items-center justify-center gap-2 px-3.5">
             <CircularProgress
-                    progress={remainingProgress}
-                    size={18}
-                    strokeWidth={2}
-                    muted={status === "paused"}
-                />
+                progress={remainingProgress}
+                size={14}
+                strokeWidth={1.8}
+                muted={status === "paused"}
+            />
 
             <span
-                className="tabular-nums text-[13px] leading-[1.2] font-medium tracking-[-0.02em]"
+                className="tabular-nums text-[11.5px] leading-none font-medium tracking-[-0.02em]"
                 style={{
                     color: status === "paused" ? "var(--ink-secondary)" : "var(--ink-primary)",
                 }}

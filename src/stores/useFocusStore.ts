@@ -13,13 +13,31 @@ export interface FocusCompletionAlert {
 
 const TOTAL_CYCLES = 4;
 
+function monotonicNow(): number {
+    return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
 export function getPresetDurationsMs(preset: FocusPreset): {
     focusMs: number;
     breakMs: number;
+    longBreakMs: number;
 } {
     return preset === 25
-        ? { focusMs: 25 * 60 * 1000, breakMs: 5 * 60 * 1000 }
-        : { focusMs: 50 * 60 * 1000, breakMs: 10 * 60 * 1000 };
+        ? {
+              focusMs: 25 * 60 * 1000,
+              breakMs: 5 * 60 * 1000,
+              longBreakMs: 15 * 60 * 1000,
+          }
+        : {
+              focusMs: 50 * 60 * 1000,
+              breakMs: 10 * 60 * 1000,
+              longBreakMs: 20 * 60 * 1000,
+          };
+}
+
+export function getBreakDurationMsForCycle(preset: FocusPreset, cycle: number, totalCycles = TOTAL_CYCLES): number {
+    const durations = getPresetDurationsMs(preset);
+    return cycle >= totalCycles ? durations.longBreakMs : durations.breakMs;
 }
 
 export function formatTimeMs(ms: number): string {
@@ -37,7 +55,7 @@ interface FocusStore {
     totalCycles: number;
     durationMs: number;
     remainingMs: number;
-    endsAt: number | null;
+    endsAtMono: number | null;
     completionAlert: FocusCompletionAlert | null;
 
     setPreset: (preset: FocusPreset) => void;
@@ -46,6 +64,7 @@ interface FocusStore {
     toggleStartPause: () => void;
     reset: () => void;
     startBreak: () => void;
+    extendFocus: (minutes?: number) => void;
     skipToNextFocus: () => void;
     clearCompletionAlert: () => void;
     tick: () => void;
@@ -61,10 +80,12 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
     totalCycles: TOTAL_CYCLES,
     durationMs: initialDurations.focusMs,
     remainingMs: initialDurations.focusMs,
-    endsAt: null,
+    endsAtMono: null,
     completionAlert: null,
 
     setPreset: (preset) => {
+        const state = get();
+        if (state.status === "running") return;
         const { focusMs } = getPresetDurationsMs(preset);
         set({
             preset,
@@ -72,29 +93,32 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             status: "idle",
             durationMs: focusMs,
             remainingMs: focusMs,
-            endsAt: null,
+            endsAtMono: null,
+            completionAlert: null,
         });
     },
 
     start: () => {
         const state = get();
         const baseMs = state.status === "paused" ? state.remainingMs : state.durationMs;
-        const now = Date.now();
+        const now = monotonicNow();
         set({
             status: "running",
             remainingMs: baseMs,
-            endsAt: now + baseMs,
+            endsAtMono: now + baseMs,
+            completionAlert: null,
         });
     },
 
     pause: () => {
         const state = get();
         if (state.status !== "running") return;
-        const remaining = state.endsAt !== null ? Math.max(0, state.endsAt - Date.now()) : state.remainingMs;
+        const remaining =
+            state.endsAtMono !== null ? Math.max(0, state.endsAtMono - monotonicNow()) : state.remainingMs;
         set({
             status: "paused",
             remainingMs: remaining,
-            endsAt: null,
+            endsAtMono: null,
         });
     },
 
@@ -120,20 +144,47 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             status: "idle",
             durationMs: focusMs,
             remainingMs: focusMs,
-            endsAt: null,
+            endsAtMono: null,
+            completionAlert: null,
         });
     },
 
     startBreak: () => {
-        const { breakMs } = getPresetDurationsMs(get().preset);
-        const now = Date.now();
+        const state = get();
+        const breakMs = getBreakDurationMsForCycle(state.preset, state.cycle, state.totalCycles);
+        const now = monotonicNow();
         set({
             phase: "break",
             status: "running",
             durationMs: breakMs,
             remainingMs: breakMs,
-            endsAt: now + breakMs,
+            endsAtMono: now + breakMs,
+            completionAlert: null,
         });
+    },
+
+    extendFocus: (minutes = 5) => {
+        const extraMs = Math.max(1, minutes) * 60 * 1000;
+        const state = get();
+        const now = monotonicNow();
+        if (state.status === "completed" && state.phase === "focus") {
+            set({
+                status: "running",
+                durationMs: extraMs,
+                remainingMs: extraMs,
+                endsAtMono: now + extraMs,
+                completionAlert: null,
+            });
+            return;
+        }
+        if (state.status === "running" && state.endsAtMono !== null) {
+            const nextRemaining = Math.max(0, state.endsAtMono - now) + extraMs;
+            set({
+                durationMs: state.durationMs + extraMs,
+                remainingMs: nextRemaining,
+                endsAtMono: now + nextRemaining,
+            });
+        }
     },
 
     skipToNextFocus: () => {
@@ -146,7 +197,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             cycle: nextCycle,
             durationMs: focusMs,
             remainingMs: focusMs,
-            endsAt: null,
+            endsAtMono: null,
+            completionAlert: null,
         });
     },
 
@@ -154,9 +206,9 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
 
     tick: () => {
         const state = get();
-        if (state.status !== "running" || state.endsAt === null) return;
+        if (state.status !== "running" || state.endsAtMono === null) return;
 
-        const remaining = Math.max(0, state.endsAt - Date.now());
+        const remaining = Math.max(0, state.endsAtMono - monotonicNow());
         if (remaining > 0) {
             if (Math.ceil(remaining / 1000) !== Math.ceil(state.remainingMs / 1000)) {
                 set({ remainingMs: remaining });
@@ -171,7 +223,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
             set({
                 status: "completed",
                 remainingMs: 0,
-                endsAt: null,
+                endsAtMono: null,
                 completionAlert: alert,
             });
         } else {
@@ -183,7 +235,7 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
                 cycle: nextCycle,
                 durationMs: focusMs,
                 remainingMs: focusMs,
-                endsAt: null,
+                endsAtMono: null,
                 completionAlert: alert,
             });
         }

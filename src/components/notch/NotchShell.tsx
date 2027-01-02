@@ -4,8 +4,14 @@ import gsap from "gsap";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { EASE_FLUID, getAnchorOffset, ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
+import { logIpcError } from "../../utils/ipc";
+import {
+    buildNotchMetrics,
+    computeBoxPosition,
+    findNearestAnchor,
+    getTransformOrigin,
+} from "./notchGeometry";
 
-const EAR_SIZE = 12;
 const HOVER_INTENT_MS = 165;
 const COLLAPSE_GRACE_MS = 300;
 
@@ -15,159 +21,6 @@ export interface LogicalRect {
     y: number;
     width: number;
     height: number;
-}
-
-const ALL_ANCHORS: AnchorPosition[] = [
-    "top-left",
-    "top-center",
-    "top-right",
-    "center-left",
-    "center-right",
-    "bottom-left",
-    "bottom-center",
-    "bottom-right",
-];
-
-interface NotchBoxMetrics {
-    boxW: number;
-    boxH: number;
-    padLeft: number;
-    padTop: number;
-    pathD: string;
-}
-
-function buildNotchMetrics(
-    anchor: AnchorPosition,
-    w: number,
-    h: number,
-    r: number,
-    dragging: boolean,
-): NotchBoxMetrics {
-    if (dragging) {
-        return {
-            boxW: w,
-            boxH: h,
-            padLeft: 0,
-            padTop: 0,
-            pathD: "",
-        };
-    }
-
-    const e = EAR_SIZE;
-    const cr = Math.min(r, w / 2 - 1, h / 2 - 1);
-
-    switch (anchor) {
-        case "top-center": {
-            const boxW = w + e * 2;
-            const pathD = `M 0 0 A ${e} ${e} 0 0 1 ${e} ${e} L ${e} ${h - cr} A ${cr} ${cr} 0 0 0 ${e + cr} ${h} L ${e + w - cr} ${h} A ${cr} ${cr} 0 0 0 ${e + w} ${h - cr} L ${e + w} ${e} A ${e} ${e} 0 0 1 ${boxW} 0 Z`;
-            return { boxW, boxH: h, padLeft: e, padTop: 0, pathD };
-        }
-        case "bottom-center": {
-            const boxW = w + e * 2;
-            const pathD = `M 0 ${h} A ${e} ${e} 0 0 0 ${e} ${h - e} L ${e} ${cr} A ${cr} ${cr} 0 0 1 ${e + cr} 0 L ${e + w - cr} 0 A ${cr} ${cr} 0 0 1 ${e + w} ${cr} L ${e + w} ${h - e} A ${e} ${e} 0 0 0 ${boxW} ${h} Z`;
-            return { boxW, boxH: h, padLeft: e, padTop: 0, pathD };
-        }
-        case "center-left": {
-            const boxH = h + e * 2;
-            const pathD = `M 0 0 A ${e} ${e} 0 0 0 ${e} ${e} L ${w - cr} ${e} A ${cr} ${cr} 0 0 1 ${w} ${e + cr} L ${w} ${e + h - cr} A ${cr} ${cr} 0 0 1 ${w - cr} ${e + h} L ${e} ${e + h} A ${e} ${e} 0 0 0 0 ${boxH} Z`;
-            return { boxW: w, boxH, padLeft: 0, padTop: e, pathD };
-        }
-        case "center-right": {
-            const boxH = h + e * 2;
-            const pathD = `M ${w} 0 A ${e} ${e} 0 0 1 ${w - e} ${e} L ${cr} ${e} A ${cr} ${cr} 0 0 0 0 ${e + cr} L 0 ${e + h - cr} A ${cr} ${cr} 0 0 0 ${cr} ${e + h} L ${w - e} ${e + h} A ${e} ${e} 0 0 1 ${w} ${boxH} Z`;
-            return { boxW: w, boxH, padLeft: 0, padTop: e, pathD };
-        }
-        case "top-left": {
-            const boxW = w + e;
-            const boxH = h + e;
-            const pathD = `M 0 0 L ${boxW} 0 A ${e} ${e} 0 0 0 ${w} ${e} L ${w} ${h - cr} A ${cr} ${cr} 0 0 1 ${w - cr} ${h} L ${e} ${h} A ${e} ${e} 0 0 0 0 ${boxH} Z`;
-            return { boxW, boxH, padLeft: 0, padTop: 0, pathD };
-        }
-        case "top-right": {
-            const boxW = w + e;
-            const boxH = h + e;
-            const pathD = `M 0 0 L ${boxW} 0 L ${boxW} ${boxH} A ${e} ${e} 0 0 0 ${boxW - e} ${h} L ${e + cr} ${h} A ${cr} ${cr} 0 0 1 ${e} ${h - cr} L ${e} ${e} A ${e} ${e} 0 0 0 0 0 Z`;
-            return { boxW, boxH, padLeft: e, padTop: 0, pathD };
-        }
-        case "bottom-left": {
-            const boxW = w + e;
-            const boxH = h + e;
-            const pathD = `M 0 0 A ${e} ${e} 0 0 0 ${e} ${e} L ${w - cr} ${e} A ${cr} ${cr} 0 0 1 ${w} ${e + cr} L ${w} ${h} A ${e} ${e} 0 0 0 ${boxW} ${boxH} L 0 ${boxH} Z`;
-            return { boxW, boxH, padLeft: 0, padTop: e, pathD };
-        }
-        case "bottom-right": {
-            const boxW = w + e;
-            const boxH = h + e;
-            const pathD = `M ${boxW} 0 A ${e} ${e} 0 0 1 ${boxW - e} ${e} L ${e + cr} ${e} A ${cr} ${cr} 0 0 0 ${e} ${e + cr} L ${e} ${h} A ${e} ${e} 0 0 1 0 ${boxH} L ${boxW} ${boxH} Z`;
-            return { boxW, boxH, padLeft: e, padTop: e, pathD };
-        }
-    }
-}
-
-function computeBoxPosition(
-    anchor: AnchorPosition,
-    boxW: number,
-    boxH: number,
-    viewportW: number,
-    viewportH: number,
-): { x: number; y: number } {
-    let x = 0;
-    if (anchor.endsWith("-left")) {
-        x = 0;
-    } else if (anchor.endsWith("-right")) {
-        x = Math.max(0, viewportW - boxW);
-    } else {
-        x = Math.max(0, (viewportW - boxW) / 2);
-    }
-
-    let y = 0;
-    if (anchor.startsWith("top-")) {
-        y = 0;
-    } else if (anchor.startsWith("bottom-")) {
-        y = Math.max(0, viewportH - boxH);
-    } else {
-        y = Math.max(0, (viewportH - boxH) / 2);
-    }
-
-    return { x: Math.round(x), y: Math.round(y) };
-}
-
-function findNearestAnchor(clientX: number, clientY: number, viewportW: number, viewportH: number): AnchorPosition {
-    let best: AnchorPosition = "top-center";
-    let bestDist = Number.POSITIVE_INFINITY;
-
-    for (const anchor of ALL_ANCHORS) {
-        const ax = anchor.endsWith("-left") ? 0 : anchor.endsWith("-right") ? viewportW : viewportW / 2;
-        const ay = anchor.startsWith("top-") ? 0 : anchor.startsWith("bottom-") ? viewportH : viewportH / 2;
-        const dist = Math.hypot(clientX - ax, clientY - ay);
-        if (dist < bestDist) {
-            bestDist = dist;
-            best = anchor;
-        }
-    }
-
-    return best;
-}
-
-function getTransformOrigin(anchor: AnchorPosition): string {
-    switch (anchor) {
-        case "top-left":
-            return "top left";
-        case "top-center":
-            return "top center";
-        case "top-right":
-            return "top right";
-        case "center-left":
-            return "center left";
-        case "center-right":
-            return "center right";
-        case "bottom-left":
-            return "bottom left";
-        case "bottom-center":
-            return "bottom center";
-        case "bottom-right":
-            return "bottom right";
-    }
 }
 
 interface NotchShellProps {
@@ -180,7 +33,7 @@ interface NotchShellProps {
     collapsedHeight: number;
     preventAutoCollapse?: boolean;
     highlightBorder?: boolean;
-    pulseKey?: number;
+    collapsedAriaLabel?: string;
     backdrop?: ReactNode;
     collapsedContent: ReactNode;
     expandedContent: ReactNode;
@@ -200,6 +53,7 @@ export function NotchShell({
     collapsedHeight,
     preventAutoCollapse = false,
     highlightBorder = false,
+    collapsedAriaLabel = "Expandir FlowNotch",
     backdrop,
     collapsedContent,
     expandedContent,
@@ -218,7 +72,7 @@ export function NotchShell({
     const hoverTimerRef = useRef<number | null>(null);
     const collapseTimerRef = useRef<number | null>(null);
     const morphTlRef = useRef<gsap.core.Timeline | null>(null);
-    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 24 : 14, x: 0, y: 0 });
+    const animDimsRef = useRef({ w: width, h: height, r: expanded ? 24 : 12, x: 0, y: 0 });
     const hasMountedRef = useRef(false);
     const prevExpandedRef = useRef(expanded);
 
@@ -248,10 +102,16 @@ export function NotchShell({
         return () => {
             window.removeEventListener("resize", onResize);
             clearTimers();
+            if (dragOriginRef.current?.active) {
+                dragOriginRef.current = null;
+                void invoke("pill_set_dragging", { dragging: false }).catch((err) =>
+                    logIpcError("pill_set_dragging(unmount)", err),
+                );
+            }
         };
     }, []);
 
-    const targetRadius = expanded ? 24 : 14;
+    const targetRadius = expanded ? 24 : 12;
     const targetMetrics = buildNotchMetrics(anchor, width, height, targetRadius, isDragging);
     const pos = computeBoxPosition(anchor, targetMetrics.boxW, targetMetrics.boxH, viewport.w, viewport.h);
 
@@ -575,7 +435,9 @@ export function NotchShell({
             didDragRef.current = true;
             setIsDragging(true);
             clearTimers();
-            void invoke("pill_set_dragging", { dragging: true }).catch(() => {});
+            void invoke("pill_set_dragging", { dragging: true }).catch((err) =>
+                logIpcError("pill_set_dragging(true)", err),
+            );
             if (bodyRef.current && !prefersReducedMotion()) {
                 gsap.to(bodyRef.current, {
                     scaleX: ISLAND_MOTION.dragLift.scale,
@@ -605,7 +467,9 @@ export function NotchShell({
             animDimsRef.current.y = pos.y + dragOffset.y;
             setIsDragging(false);
             setDragOffset({ x: 0, y: 0 });
-            void invoke("pill_set_dragging", { dragging: false }).catch(() => {});
+            void invoke("pill_set_dragging", { dragging: false }).catch((err) =>
+                logIpcError("pill_set_dragging(false)", err),
+            );
 
             if (!cancelled) {
                 const nearest = findNearestAnchor(e.clientX, e.clientY, viewport.w, viewport.h);
@@ -640,6 +504,14 @@ export function NotchShell({
         }
     };
 
+    const handleCollapsedKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!expanded && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            clearTimers();
+            onExpand();
+        }
+    };
+
     return (
         <div
             ref={wrapperRef}
@@ -652,83 +524,89 @@ export function NotchShell({
                 zIndex: isDragging ? 50 : expanded ? 30 : 20,
             }}
         >
-            <div
-                ref={bodyRef}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={(e) => finishDrag(e, false)}
-                onPointerCancel={(e) => finishDrag(e, true)}
-                onMouseEnter={handleMouseEnter}
-                onMouseLeave={handleMouseLeave}
-                onClick={handleClick}
-                className="notch-surface liquid-glass-morph relative overflow-hidden"
-                style={{
-                    width: targetMetrics.boxW,
-                    height: targetMetrics.boxH,
-                    transformOrigin: getTransformOrigin(anchor),
-                    cursor: isDragging ? "grabbing" : expanded ? "default" : "pointer",
-                }}
-            >
-                {backdrop}
-
                 <div
-                    className="relative z-10 h-full w-full"
+                    ref={bodyRef}
+                    role={!expanded ? "button" : undefined}
+                    tabIndex={!expanded ? 0 : undefined}
+                    aria-label={!expanded ? collapsedAriaLabel : undefined}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={(e) => finishDrag(e, false)}
+                    onPointerCancel={(e) => finishDrag(e, true)}
+                    onMouseEnter={handleMouseEnter}
+                    onMouseLeave={handleMouseLeave}
+                    onClick={handleClick}
+                    onKeyDown={handleCollapsedKeyDown}
+                    className="notch-surface liquid-glass-morph relative overflow-hidden"
                     style={{
-                        paddingLeft: targetMetrics.padLeft,
-                        paddingTop: targetMetrics.padTop,
+                        width: targetMetrics.boxW,
+                        height: targetMetrics.boxH,
+                        transformOrigin: getTransformOrigin(anchor),
+                        cursor: isDragging ? "grabbing" : expanded ? "default" : "pointer",
                     }}
                 >
-                    <div className="relative overflow-hidden" style={{ width, height }}>
-                        <div
-                            ref={collapsedLayerRef}
-                            aria-hidden={expanded}
-                            className="absolute top-0 left-0 z-10 flex items-center justify-center"
-                            style={{
-                                width: collapsedWidth,
-                                height: collapsedHeight,
-                                pointerEvents: expanded ? "none" : "auto",
-                            }}
-                        >
-                            {collapsedContent}
-                        </div>
+                    {backdrop}
 
-                        <div
-                            ref={expandedLayerRef}
-                            aria-hidden={!expanded}
-                            className="absolute inset-0 z-10 p-3.5"
-                            style={{
-                                pointerEvents: expanded ? "auto" : "none",
-                            }}
-                        >
-                            {expandedContent}
+                    <div
+                        className="relative z-10 h-full w-full"
+                        style={{
+                            paddingLeft: targetMetrics.padLeft,
+                            paddingTop: targetMetrics.padTop,
+                        }}
+                    >
+                        <div className="relative overflow-hidden" style={{ width, height }}>
+                            <div
+                                ref={collapsedLayerRef}
+                                aria-hidden={expanded}
+                                inert={expanded}
+                                className="absolute top-0 left-0 z-10 flex items-center justify-center"
+                                style={{
+                                    width: collapsedWidth,
+                                    height: collapsedHeight,
+                                    pointerEvents: expanded ? "none" : "auto",
+                                }}
+                            >
+                                {collapsedContent}
+                            </div>
+
+                            <div
+                                ref={expandedLayerRef}
+                                aria-hidden={!expanded}
+                                inert={!expanded}
+                                className="absolute inset-0 z-10 p-3.5"
+                                style={{
+                                    pointerEvents: expanded ? "auto" : "none",
+                                }}
+                            >
+                                {expandedContent}
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <svg
-                    ref={rimSvgRef}
-                    aria-hidden="true"
-                    width={targetMetrics.boxW}
-                    height={targetMetrics.boxH}
-                    viewBox={`0 0 ${targetMetrics.boxW} ${targetMetrics.boxH}`}
-                    className="pointer-events-none absolute inset-0 z-20"
-                >
-                    <defs>
-                        <linearGradient id="notch-glass-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-                            <stop offset="0%" stopColor="var(--glass-rim-start)" />
-                            <stop offset="48%" stopColor="var(--glass-rim-mid)" />
-                            <stop offset="100%" stopColor="var(--glass-rim-end)" />
-                        </linearGradient>
-                    </defs>
-                    <path
-                        ref={rimPathRef}
-                        d={targetMetrics.pathD}
-                        fill="none"
-                        stroke={highlightBorder ? "var(--rim-top)" : "url(#notch-glass-rim)"}
-                        strokeWidth={expanded ? 1.35 : 1.15}
-                        style={{ transition: "stroke var(--dur-fast) var(--ease-snap)" }}
-                    />
-                </svg>
+                    <svg
+                        ref={rimSvgRef}
+                        aria-hidden="true"
+                        width={targetMetrics.boxW}
+                        height={targetMetrics.boxH}
+                        viewBox={`0 0 ${targetMetrics.boxW} ${targetMetrics.boxH}`}
+                        className="pointer-events-none absolute inset-0 z-20"
+                    >
+                        <defs>
+                            <linearGradient id="notch-glass-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stopColor="var(--glass-rim-start)" />
+                                <stop offset="48%" stopColor="var(--glass-rim-mid)" />
+                                <stop offset="100%" stopColor="var(--glass-rim-end)" />
+                            </linearGradient>
+                        </defs>
+                        <path
+                            ref={rimPathRef}
+                            d={targetMetrics.pathD}
+                            fill="none"
+                            stroke={highlightBorder ? "var(--rim-top)" : "url(#notch-glass-rim)"}
+                            strokeWidth={expanded ? 1.35 : 1.15}
+                            style={{ transition: "stroke var(--dur-fast) var(--ease-snap)" }}
+                        />
+                    </svg>
             </div>
         </div>
     );

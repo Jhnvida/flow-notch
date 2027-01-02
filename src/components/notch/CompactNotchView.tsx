@@ -1,4 +1,5 @@
-import { Volume1, Volume2, VolumeX } from "lucide-react";
+import { FolderOpen, Mic, MicOff, Volume1, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useState } from "react";
 import { formatTimeMs, useFocusStore, type FocusCompletionAlert } from "../../stores/useFocusStore";
 import { useMediaStore } from "../../stores/useMediaStore";
 import { CircularProgress } from "../modules/focus/CircularProgress";
@@ -11,25 +12,51 @@ export interface VolumeHudState {
     muted: boolean;
 }
 
+export interface MicHudState {
+    inUse: boolean;
+    muted: boolean;
+    hasDevice: boolean;
+}
+
+function formatClock(date: Date): { hh: string; mm: string } {
+    return {
+        hh: String(date.getHours()).padStart(2, "0"),
+        mm: String(date.getMinutes()).padStart(2, "0"),
+    };
+}
+
+function useCompactClock() {
+    const [clock, setClock] = useState(() => formatClock(new Date()));
+
+    useEffect(() => {
+        const update = () => setClock(formatClock(new Date()));
+        const id = window.setInterval(update, 15_000);
+        return () => window.clearInterval(id);
+    }, []);
+
+    return clock;
+}
+
 function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: VolumeHudState }) {
     const pct = Math.round(volume.level * 100);
     const VolumeIcon = volume.muted || pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-between gap-2 py-3">
+            <div
+                role="status"
+                aria-live="polite"
+                aria-label={`Volume ${volume.muted ? "silenciado" : `${pct}%`}`}
+                className="flex h-full w-full flex-col items-center justify-between gap-2 py-2.5"
+            >
                 <span
-                    className="tabular-nums text-[10px] leading-none font-medium"
-                    style={{
-                        color: "var(--ink-secondary)",
-                        writingMode: "vertical-rl",
-                        textOrientation: "mixed",
-                    }}
+                    className="tabular-nums text-[9.5px] leading-none font-medium"
+                    style={{ color: "var(--ink-secondary)" }}
                 >
-                    {pct}%
+                    {pct}
                 </span>
                 <div
-                    className="relative flex w-1.5 flex-1 overflow-hidden rounded-full"
+                    className="relative flex w-1 flex-1 overflow-hidden rounded-full"
                     style={{ background: "var(--surface-control)" }}
                 >
                     <div
@@ -44,27 +71,29 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
                     />
                 </div>
                 <VolumeIcon
-                    size={13}
+                    size={12}
                     strokeWidth={1.85}
-                    style={{
-                        color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)",
-                        transform: "rotate(90deg)",
-                    }}
+                    style={{ color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)" }}
                 />
             </div>
         );
     }
 
     return (
-        <div className="flex h-full w-full items-center gap-2.5 px-3">
+        <div
+            role="status"
+            aria-live="polite"
+            aria-label={`Volume ${volume.muted ? "silenciado" : `${pct}%`}`}
+            className="flex h-full w-full items-center gap-2.5 px-3"
+        >
             <VolumeIcon
-                size={13.5}
+                size={12.5}
                 strokeWidth={1.85}
                 className="shrink-0"
                 style={{ color: volume.muted ? "var(--ink-tertiary)" : "var(--ink-primary)" }}
             />
             <div
-                className="relative h-1.5 flex-1 overflow-hidden rounded-full"
+                className="relative h-1 flex-1 overflow-hidden rounded-full"
                 style={{ background: "var(--surface-control)" }}
             >
                 <div
@@ -79,7 +108,7 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
                 />
             </div>
             <span
-                className="w-7 shrink-0 text-right tabular-nums text-[11px] leading-none font-medium"
+                className="w-7 shrink-0 text-right tabular-nums text-[10.5px] leading-none font-medium"
                 style={{ color: "var(--ink-secondary)" }}
             >
                 {pct}%
@@ -89,13 +118,13 @@ function CompactVolumeHud({ vertical, volume }: { vertical: boolean; volume: Vol
 }
 
 function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus-done" | "break-done" }) {
-    const label = kind === "focus-done" ? "Foco concluído" : "Pausa concluída";
+    const label = kind === "focus-done" ? "Foco concluído · Pausa?" : "Pausa concluída";
 
     if (vertical) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-center py-3">
+            <div role="status" aria-live="polite" className="flex h-full w-full flex-col items-center justify-center py-2.5">
                 <span
-                    className="truncate text-[11px] leading-none font-medium tracking-[-0.01em]"
+                    className="truncate text-[10.5px] leading-none font-medium tracking-[-0.01em]"
                     style={{
                         color: "var(--ink-primary)",
                         writingMode: "vertical-rl",
@@ -109,9 +138,9 @@ function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus
     }
 
     return (
-        <div className="flex h-full w-full items-center justify-center px-3">
+        <div role="status" aria-live="polite" className="flex h-full w-full items-center justify-center px-3">
             <span
-                className="truncate text-[12px] leading-none font-medium tracking-[-0.01em]"
+                className="truncate text-[11.5px] leading-none font-medium tracking-[-0.01em]"
                 style={{ color: "var(--ink-primary)" }}
             >
                 {label}
@@ -120,27 +149,115 @@ function CompactFocusAlert({ vertical, kind }: { vertical: boolean; kind: "focus
     );
 }
 
-function IdleNotchPill({ vertical, hasShelfItems }: { vertical: boolean; hasShelfItems: boolean }) {
+function IdleNotchPill({
+    vertical,
+    shelfItemCount,
+    mic,
+    onToggleMic,
+}: {
+    vertical: boolean;
+    shelfItemCount: number;
+    mic: MicHudState;
+    onToggleMic: () => void;
+}) {
+    const clock = useCompactClock();
+    const showMic = mic.hasDevice && (mic.inUse || mic.muted);
+    const MicIcon = mic.muted ? MicOff : Mic;
+
+    if (vertical) {
+        return (
+            <div className="flex h-full w-full flex-col items-center justify-between py-2.5">
+                <div className="flex h-4 items-center justify-center">
+                    {shelfItemCount > 0 && (
+                        <span
+                            className="inline-flex items-center gap-0.5 tabular-nums text-[9.5px] leading-none font-medium"
+                            style={{ color: "var(--ink-secondary)" }}
+                            title={`${shelfItemCount} ${shelfItemCount === 1 ? "item" : "itens"} na bandeja`}
+                        >
+                            {shelfItemCount}
+                        </span>
+                    )}
+                </div>
+
+                <div
+                    className="flex flex-col items-center gap-0.5 tabular-nums text-[10px] leading-none font-medium tracking-[-0.02em]"
+                    style={{ color: "var(--ink-secondary)" }}
+                >
+                    <span>{clock.hh}</span>
+                    <span>{clock.mm}</span>
+                </div>
+
+                <div className="flex h-4 items-center justify-center">
+                    {showMic && (
+                        <button
+                            type="button"
+                            data-no-window-drag
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleMic();
+                            }}
+                            aria-label={mic.muted ? "Ativar microfone" : "Silenciar microfone"}
+                            aria-pressed={mic.muted}
+                            className="flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-full transition-colors outline-none hover:bg-(--surface-control-hover)"
+                            style={{ color: mic.muted ? "var(--accent-destructive)" : "var(--ink-primary)" }}
+                        >
+                            <MicIcon size={11} strokeWidth={1.9} />
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className="relative flex h-full w-full items-center justify-center gap-1.5">
+        <div className="grid h-full w-full grid-cols-[1fr_auto_1fr] items-center px-3">
+            <div className="flex items-center justify-start">
+                {shelfItemCount > 0 && (
+                    <span
+                        className="inline-flex items-center gap-1 tabular-nums text-[10.5px] leading-none font-medium"
+                        style={{ color: "var(--ink-secondary)" }}
+                        title={`${shelfItemCount} ${shelfItemCount === 1 ? "item" : "itens"} na bandeja`}
+                    >
+                        <FolderOpen size={10.5} strokeWidth={1.85} />
+                        {shelfItemCount}
+                    </span>
+                )}
+            </div>
+
             <span
-                aria-hidden="true"
-                className={vertical ? "h-5 w-[2.5px] rounded-full" : "h-[2.5px] w-5 rounded-full"}
-                style={{
-                    background: "var(--ink-tertiary)",
-                    opacity: 0.45,
-                }}
-            />
-            {hasShelfItems && (
-                <span
-                    aria-hidden="true"
-                    className="h-1 w-1 rounded-full"
-                    style={{
-                        background: "var(--ink-secondary)",
-                        opacity: 0.78,
-                    }}
-                />
-            )}
+                className="tabular-nums text-[11px] leading-none font-medium tracking-[0.01em]"
+                style={{ color: "var(--ink-secondary)" }}
+            >
+                {clock.hh}:{clock.mm}
+            </span>
+
+            <div className="flex items-center justify-end">
+                {showMic && (
+                    <button
+                        type="button"
+                        data-no-window-drag
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleMic();
+                        }}
+                        aria-label={mic.muted ? "Ativar microfone" : "Silenciar microfone"}
+                        aria-pressed={mic.muted}
+                        title={
+                            mic.muted
+                                ? "Microfone silenciado — clique para ativar"
+                                : "Microfone em uso — clique para silenciar"
+                        }
+                        className="glass-pill flex h-5.5 cursor-pointer items-center justify-center rounded-full px-1.5 transition-colors outline-none hover:bg-(--surface-control-hover)"
+                        style={{
+                            background: "var(--surface-control-active)",
+                            border: "1px solid var(--border-subtle)",
+                            color: mic.muted ? "var(--accent-destructive)" : "var(--ink-primary)",
+                        }}
+                    >
+                        <MicIcon size={11.5} strokeWidth={1.9} />
+                    </button>
+                )}
+            </div>
         </div>
     );
 }
@@ -159,7 +276,7 @@ function CompactDuo({ vertical }: { vertical: boolean }) {
     const cover = thumbnail ? (
         <CrossfadeImage
             src={thumbnail}
-            className="h-5 w-5 shrink-0 rounded-[6px]"
+            className="h-4 w-4 shrink-0 rounded-[4px]"
             style={{ border: "1px solid var(--rim-base)" }}
         />
     ) : null;
@@ -170,7 +287,7 @@ function CompactDuo({ vertical }: { vertical: boolean }) {
                 <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden">
                     {cover}
                     <span
-                        className="min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-[1.2] font-medium tracking-[-0.01em]"
+                        className="min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[10.5px] leading-[1.2] font-medium tracking-[-0.01em]"
                         style={{
                             color: "var(--ink-primary)",
                             writingMode: "vertical-rl",
@@ -183,21 +300,19 @@ function CompactDuo({ vertical }: { vertical: boolean }) {
 
                 <MediaWaveform levels={audioLevels} isPlaying={isPlaying} vertical />
 
-                <span aria-hidden="true" className="h-px w-3.5 shrink-0" style={{ background: "var(--rim-subtle)" }} />
+                <span aria-hidden="true" className="h-px w-3 shrink-0" style={{ background: "var(--rim-subtle)" }} />
 
-                <div className="flex shrink-0 flex-col items-center gap-1.5">
+                <div className="flex shrink-0 flex-col items-center gap-1">
                     <CircularProgress
                         progress={remainingProgress}
-                        size={14}
-                        strokeWidth={1.8}
+                        size={13}
+                        strokeWidth={1.7}
                         muted={focusStatus === "paused"}
                     />
                     <span
-                        className="tabular-nums text-[11px] leading-none font-medium tracking-[-0.02em]"
+                        className="tabular-nums text-[9.5px] leading-none font-medium tracking-[-0.02em]"
                         style={{
                             color: focusStatus === "paused" ? "var(--ink-secondary)" : "var(--ink-primary)",
-                            writingMode: "vertical-rl",
-                            textOrientation: "mixed",
                         }}
                     >
                         {formatTimeMs(remainingMs)}
@@ -212,7 +327,7 @@ function CompactDuo({ vertical }: { vertical: boolean }) {
             <div className="flex min-w-0 flex-1 items-center gap-2">
                 {cover}
                 <span
-                    className="truncate text-[12px] leading-[1.2] font-medium tracking-[-0.01em]"
+                    className="truncate text-[11.5px] leading-[1.2] font-medium tracking-[-0.01em]"
                     style={{ color: "var(--ink-primary)" }}
                 >
                     {title}
@@ -221,13 +336,13 @@ function CompactDuo({ vertical }: { vertical: boolean }) {
 
             <MediaWaveform levels={audioLevels} isPlaying={isPlaying} />
 
-            <span aria-hidden="true" className="h-3.5 w-px shrink-0" style={{ background: "var(--rim-subtle)" }} />
+            <span aria-hidden="true" className="h-3 w-px shrink-0" style={{ background: "var(--rim-subtle)" }} />
 
             <div className="flex shrink-0 items-center gap-1.5">
                 <CircularProgress
                     progress={remainingProgress}
-                    size={14}
-                    strokeWidth={1.8}
+                    size={13}
+                    strokeWidth={1.7}
                     muted={focusStatus === "paused"}
                 />
                 <span
@@ -249,7 +364,9 @@ export interface CompactNotchViewProps {
     focusCompletionAlert: FocusCompletionAlert | null;
     showMediaCompact: boolean;
     showFocusCompact: boolean;
-    hasShelfItems: boolean;
+    shelfItemCount: number;
+    mic: MicHudState;
+    onToggleMic: () => void;
 }
 
 export function CompactNotchView({
@@ -258,7 +375,9 @@ export function CompactNotchView({
     focusCompletionAlert,
     showMediaCompact,
     showFocusCompact,
-    hasShelfItems,
+    shelfItemCount,
+    mic,
+    onToggleMic,
 }: CompactNotchViewProps) {
     if (volumeHud) {
         return <CompactVolumeHud vertical={vertical} volume={volumeHud} />;
@@ -275,5 +394,12 @@ export function CompactNotchView({
     if (showFocusCompact) {
         return <CompactFocus vertical={vertical} />;
     }
-    return <IdleNotchPill vertical={vertical} hasShelfItems={hasShelfItems} />;
+    return (
+        <IdleNotchPill
+            vertical={vertical}
+            shelfItemCount={shelfItemCount}
+            mic={mic}
+            onToggleMic={onToggleMic}
+        />
+    );
 }

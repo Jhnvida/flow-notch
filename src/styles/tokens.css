@@ -1,10 +1,9 @@
 :root,
 [data-theme="smoked"] {
-    --notch-opacity: 0.8;
-    --notch-blur: 24px;
+    --notch-opacity: 0.86;
+    --notch-blur: 6px;
     --notch-saturate: 165%;
 
-    --notch-fill: rgba(10, 11, 15, var(--notch-opacity));
     --notch-glass-top: rgba(30, 32, 40, calc(var(--notch-opacity) * 0.96));
     --notch-glass-mid: rgba(14, 15, 20, calc(var(--notch-opacity) * 0.98));
     --notch-glass-bottom: rgba(7, 8, 11, var(--notch-opacity));
@@ -29,14 +28,13 @@
     --border-strong: rgba(255, 255, 255, 0.2);
 
     --rim-top: rgba(255, 255, 255, 0.42);
-    --rim-specular: rgba(255, 255, 255, 0.24);
     --rim-base: rgba(255, 255, 255, 0.14);
     --rim-subtle: rgba(255, 255, 255, 0.09);
     --rim-focus: rgba(244, 244, 246, 0.68);
 
     --ink-primary: #f5f5f7;
-    --ink-secondary: #b4b4be;
-    --ink-tertiary: #8d8d98;
+    --ink-secondary: #bdbdc7;
+    --ink-tertiary: #9a9aa6;
 
     --btn-primary-bg: rgba(246, 246, 249, 0.94);
     --btn-primary-fg: #09090c;
@@ -50,11 +48,10 @@
 }
 
 [data-theme="crystal"] {
-    --notch-opacity: 0.8;
-    --notch-blur: 24px;
+    --notch-opacity: 0.86;
+    --notch-blur: 6px;
     --notch-saturate: 175%;
 
-    --notch-fill: rgba(244, 245, 248, var(--notch-opacity));
     --notch-glass-top: rgba(255, 255, 255, calc(var(--notch-opacity) * 0.98));
     --notch-glass-mid: rgba(244, 245, 248, calc(var(--notch-opacity) * 0.94));
     --notch-glass-bottom: rgba(235, 236, 241, var(--notch-opacity));
@@ -79,14 +76,13 @@
     --border-strong: rgba(18, 18, 24, 0.18);
 
     --rim-top: rgba(18, 18, 24, 0.28);
-    --rim-specular: rgba(18, 18, 24, 0.16);
     --rim-base: rgba(18, 18, 24, 0.11);
     --rim-subtle: rgba(18, 18, 24, 0.08);
     --rim-focus: rgba(20, 20, 24, 0.5);
 
     --ink-primary: #141418;
-    --ink-secondary: #484852;
-    --ink-tertiary: #646470;
+    --ink-secondary: #40404a;
+    --ink-tertiary: #545460;
 
     --btn-primary-bg: rgba(20, 20, 24, 0.92);
     --btn-primary-fg: #f6f6f8;

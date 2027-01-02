@@ -24,8 +24,67 @@ pub struct MediaState {
     pub can_previous: bool,
     pub thumbnail: Option<String>,
     pub last_updated_ms: u64,
+    pub source_app_name: String,
     #[serde(skip)]
     pub source_app_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaSessionSummary {
+    pub app_id: String,
+    pub app_name: String,
+    pub title: String,
+    pub is_playing: bool,
+    pub is_active: bool,
+}
+
+fn friendly_app_name(app_id: &str) -> String {
+    let lower = app_id.to_ascii_lowercase();
+    if lower.contains("spotify") {
+        return "Spotify".to_string();
+    }
+    if lower.contains("msedge") || lower.contains("edge") {
+        return "Edge".to_string();
+    }
+    if lower.contains("chrome") {
+        return "Chrome".to_string();
+    }
+    if lower.contains("brave") {
+        return "Brave".to_string();
+    }
+    if lower.contains("firefox") || lower == "308046b0af4a39cb" {
+        return "Firefox".to_string();
+    }
+    if lower.contains("opera") {
+        return "Opera".to_string();
+    }
+    if lower.contains("applemusic") {
+        return "Apple Music".to_string();
+    }
+    if lower.contains("tidal") {
+        return "TIDAL".to_string();
+    }
+    if lower.contains("vlc") {
+        return "VLC".to_string();
+    }
+    if lower.contains("discord") {
+        return "Discord".to_string();
+    }
+    let base = app_id.rsplit(['\\', '/']).next().unwrap_or(app_id);
+    let cleaned = base
+        .split('!')
+        .next()
+        .unwrap_or(base)
+        .split('_')
+        .next()
+        .unwrap_or(base)
+        .trim_end_matches(".exe");
+    if cleaned.is_empty() {
+        "Mídia".to_string()
+    } else {
+        cleaned.to_string()
+    }
 }
 
 impl MediaState {
@@ -48,6 +107,7 @@ impl MediaState {
 pub enum MediaCommand {
     Refresh { reload_thumbnail: bool },
     SessionChanged,
+    SelectSession(String),
     PlayPause,
     Next,
     Previous,
@@ -56,6 +116,7 @@ pub enum MediaCommand {
 
 pub struct MediaController {
     pub state: Arc<Mutex<MediaState>>,
+    pub sessions: Arc<Mutex<Vec<MediaSessionSummary>>>,
     tx: Mutex<Sender<MediaCommand>>,
 }
 
@@ -71,6 +132,10 @@ impl MediaController {
 
     pub fn snapshot(&self) -> MediaState {
         self.state.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    pub fn sessions_snapshot(&self) -> Vec<MediaSessionSummary> {
+        self.sessions.lock().map(|s| s.clone()).unwrap_or_default()
     }
 }
 
@@ -113,6 +178,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
     let state = Arc::new(Mutex::new(MediaState::default()));
     let state_for_worker = Arc::clone(&state);
+    let sessions_state = Arc::new(Mutex::new(Vec::<MediaSessionSummary>::new()));
+    let sessions_for_worker = Arc::clone(&sessions_state);
     let is_playing_flag = Arc::new(AtomicBool::new(false));
     let is_playing_for_worker = Arc::clone(&is_playing_flag);
     audio_meter::start_audio_meter(app.clone(), is_playing_flag);
@@ -155,6 +222,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
         let mut cached_track_key = String::new();
         let mut cached_app_id = String::new();
+        let mut preferred_app_id: Option<String> = None;
         let mut cached_thumbnail: Option<String> = None;
         let mut stale_thumbnail: Option<String> = None;
         let mut stale_polls: u8 = 0;
@@ -162,7 +230,25 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
         let mut empty_meta_polls: u8 = 0;
 
         let pick_best_session =
-            |mgr: &GlobalSystemMediaTransportControlsSessionManager| -> Option<GlobalSystemMediaTransportControlsSession> {
+            |mgr: &GlobalSystemMediaTransportControlsSessionManager,
+             preferred: Option<&str>|
+             -> Option<GlobalSystemMediaTransportControlsSession> {
+                if let Some(pref) = preferred
+                    && let Ok(sessions) = mgr.GetSessions()
+                    && let Ok(count) = sessions.Size()
+                {
+                    for idx in 0..count {
+                        if let Ok(sess) = sessions.GetAt(idx)
+                            && sess
+                                .SourceAppUserModelId()
+                                .map(|s| s == pref)
+                                .unwrap_or(false)
+                        {
+                            return Some(sess);
+                        }
+                    }
+                }
+
                 let default_session = mgr.GetCurrentSession().ok();
                 let default_is_playing = default_session
                     .as_ref()
@@ -198,10 +284,67 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                 default_session
             };
 
+        let sync_sessions_list =
+            |mgr: &GlobalSystemMediaTransportControlsSessionManager, active_app: &str| {
+                let mut list = Vec::new();
+                if let Ok(sessions) = mgr.GetSessions()
+                    && let Ok(count) = sessions.Size()
+                {
+                    for idx in 0..count {
+                        if let Ok(sess) = sessions.GetAt(idx) {
+                            let app_id = sess
+                                .SourceAppUserModelId()
+                                .map(|s| s.to_string())
+                                .unwrap_or_default();
+                            if app_id.is_empty() {
+                                continue;
+                            }
+                            let is_playing = sess
+                                .GetPlaybackInfo()
+                                .ok()
+                                .and_then(|i| i.PlaybackStatus().ok())
+                                .map(|st| {
+                                    st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
+                                })
+                                .unwrap_or(false);
+                            let title = sess
+                                .TryGetMediaPropertiesAsync()
+                                .ok()
+                                .and_then(|op| op.get().ok())
+                                .and_then(|p| p.Title().ok())
+                                .map(|s| s.to_string())
+                                .unwrap_or_default();
+                            list.push(MediaSessionSummary {
+                                app_name: friendly_app_name(&app_id),
+                                is_active: app_id == active_app,
+                                app_id,
+                                title,
+                                is_playing,
+                            });
+                        }
+                    }
+                }
+                let changed = {
+                    let mut guard = sessions_for_worker
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    if *guard != list {
+                        *guard = list.clone();
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if changed {
+                    let _ = app.emit("media://sessions-changed", &list);
+                }
+            };
+
         let attach_session = |mgr: &GlobalSystemMediaTransportControlsSessionManager,
-                              tx_ev: &Sender<MediaCommand>|
+                              tx_ev: &Sender<MediaCommand>,
+                              preferred: Option<&str>|
          -> Option<AttachedSession> {
-            let session = pick_best_session(mgr)?;
+            let session = pick_best_session(mgr, preferred)?;
 
             let tx1 = tx_ev.clone();
             let media_token = session
@@ -259,12 +402,20 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
             let size_u32 = size as u32;
             let reader = DataReader::CreateDataReader(&stream).ok()?;
             let _ = reader.SetInputStreamOptions(InputStreamOptions::ReadAhead);
-            let loaded = reader.LoadAsync(size_u32).ok()?.get().ok()?;
-            if loaded == 0 {
+            let mut buf = Vec::with_capacity(size_u32 as usize);
+            while buf.len() < size_u32 as usize {
+                let remaining = (size_u32 as usize - buf.len()) as u32;
+                let loaded = reader.LoadAsync(remaining).ok()?.get().ok()?;
+                if loaded == 0 {
+                    break;
+                }
+                let mut chunk = vec![0u8; loaded as usize];
+                reader.ReadBytes(&mut chunk).ok()?;
+                buf.extend_from_slice(&chunk);
+            }
+            if buf.is_empty() {
                 return None;
             }
-            let mut buf = vec![0u8; loaded as usize];
-            reader.ReadBytes(&mut buf).ok()?;
 
             let mime = if buf.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
                 "image/png"
@@ -456,6 +607,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             can_previous,
                             thumbnail: thumb_cache.clone(),
                             last_updated_ms: now_ms(),
+                            source_app_name: friendly_app_name(app_id_cache),
                             source_app_id: app_id_cache.clone(),
                         })
                     }
@@ -485,7 +637,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
             }
         };
 
-        let mut current_session = attach_session(&manager, &tx_for_events);
+        let mut current_session = attach_session(&manager, &tx_for_events, preferred_app_id.as_deref());
         read_and_publish(
             &current_session,
             &mut cached_track_key,
@@ -498,6 +650,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
             true,
             true,
         );
+        sync_sessions_list(&manager, &cached_app_id);
 
         loop {
             let poll_ms = if thumb_retries_left > 0 || empty_meta_polls > 0 {
@@ -512,7 +665,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                     let mut reload_thumb = false;
                     let mut force_emit = false;
 
-                    let handle_cmd = |c: MediaCommand,
+                    let mut handle_cmd = |c: MediaCommand,
                                       sess: &mut Option<AttachedSession>,
                                       app_id_cache: &mut String,
                                       track_key_cache: &mut String,
@@ -523,7 +676,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                       force: &mut bool| match c
                     {
                         MediaCommand::SessionChanged => {
-                            let next_sess = attach_session(&manager, &tx_for_events);
+                            let next_sess =
+                                attach_session(&manager, &tx_for_events, preferred_app_id.as_deref());
                             let next_app_id = next_sess
                                 .as_ref()
                                 .and_then(|s| s.session.SourceAppUserModelId().ok())
@@ -537,6 +691,23 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                                 *retries = 10;
                             }
 
+                            *sess = next_sess;
+                            *refresh = true;
+                            *rel_thumb = true;
+                            *force = true;
+                        }
+                        MediaCommand::SelectSession(target_app) => {
+                            preferred_app_id = if target_app.trim().is_empty() {
+                                None
+                            } else {
+                                Some(target_app)
+                            };
+                            let next_sess =
+                                attach_session(&manager, &tx_for_events, preferred_app_id.as_deref());
+                            track_key_cache.clear();
+                            app_id_cache.clear();
+                            *thumb_cache = None;
+                            *retries = 10;
                             *sess = next_sess;
                             *refresh = true;
                             *rel_thumb = true;
@@ -623,10 +794,11 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             reload_thumb,
                             force_emit,
                         );
+                        sync_sessions_list(&manager, &cached_app_id);
                     }
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    let best = pick_best_session(&manager);
+                    let best = pick_best_session(&manager, preferred_app_id.as_deref());
                     let best_app = best
                         .as_ref()
                         .and_then(|s| s.SourceAppUserModelId().ok())
@@ -654,7 +826,8 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                         best_app != cached_app_id || (!current_is_playing && best_is_playing);
 
                     if session_switched {
-                        current_session = attach_session(&manager, &tx_for_events);
+                        current_session =
+                            attach_session(&manager, &tx_for_events, preferred_app_id.as_deref());
                         cached_track_key.clear();
                         cached_app_id.clear();
                         stale_thumbnail = cached_thumbnail.clone();
@@ -679,6 +852,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
                             session_switched,
                         );
                     }
+                    sync_sessions_list(&manager, &cached_app_id);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
@@ -689,6 +863,7 @@ pub fn start_smtc_service(app: AppHandle) -> MediaController {
 
     MediaController {
         state,
+        sessions: sessions_state,
         tx: Mutex::new(tx),
     }
 }
@@ -698,6 +873,7 @@ pub fn start_smtc_service(_app: AppHandle) -> MediaController {
     let (tx, _rx) = mpsc::channel();
     MediaController {
         state: Arc::new(Mutex::new(MediaState::default())),
+        sessions: Arc::new(Mutex::new(Vec::new())),
         tx: Mutex::new(tx),
     }
 }

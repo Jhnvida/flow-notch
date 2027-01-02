@@ -1,7 +1,7 @@
 [package]
 name = "flow-notch"
 version = "1.1.0"
-description = "Liquid Glass floating productivity island for Windows"
+description = "Monochrome Architectural Glass floating productivity notch for Windows"
 authors = ["Jhnvida"]
 license = "MIT"
 edition = "2024"
@@ -15,7 +15,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-opener = "2"
 tauri-plugin-drag = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
@@ -37,6 +36,7 @@ windows = { version = "0.58", features = [
   "Win32_System_Registry",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

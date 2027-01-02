@@ -65,6 +65,7 @@ function getVariantStyle(variant: ButtonVariant, active: boolean): CSSProperties
             return {
                 background: active ? "var(--surface-control-active)" : "transparent",
                 color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                border: active ? "1px solid var(--border-subtle)" : "1px solid transparent",
                 boxShadow: active ? "inset 0 1px 0 var(--glass-control-highlight)" : undefined,
             };
     }

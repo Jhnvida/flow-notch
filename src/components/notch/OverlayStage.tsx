@@ -4,20 +4,36 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import gsap from "gsap";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusStore } from "../../stores/useFocusStore";
-import { type MediaPayload, useMediaStore } from "../../stores/useMediaStore";
-import { getUnifiedNotchDimensions, isVerticalAnchor, type PillId, usePillsStore } from "../../stores/usePillsStore";
+import { type MediaPayload, type MediaSessionSummary, useMediaStore } from "../../stores/useMediaStore";
+import {
+    getUnifiedNotchDimensions,
+    isVerticalAnchor,
+    type PillId,
+    type ThemePreference,
+    usePillsStore,
+} from "../../stores/usePillsStore";
 import { useShelfStore } from "../../stores/useShelfStore";
 import { ISLAND_MOTION, motionDuration, prefersReducedMotion } from "../../styles/motion";
 import type { AnchorPosition } from "../../types";
+import { logIpcError } from "../../utils/ipc";
+import { playFocusChime } from "../../utils/sound";
 import { FocusModule } from "../modules/focus/FocusModule";
 import { MediaModule } from "../modules/media/MediaModule";
 import { SettingsModule } from "../modules/settings/SettingsModule";
 import { ShelfModule } from "../modules/shelf/ShelfModule";
 import { CrossfadeImage } from "../ui/CrossfadeImage";
-import { CompactNotchView, type VolumeHudState } from "./CompactNotchView";
-import { MODULE_ORDER, NotchHeader } from "./NotchHeader";
+import { CompactNotchView, type MicHudState, type VolumeHudState } from "./CompactNotchView";
+import { MODULE_META, MODULE_ORDER, NotchHeader } from "./NotchHeader";
 import { type LogicalRect, NotchShell } from "./NotchShell";
 import { computeTrayMenuRect, TrayContextMenu, type TrayMenuState } from "./TrayContextMenu";
+
+interface HydratedSettings {
+    anchor?: AnchorPosition;
+    opacity?: number;
+    theme?: ThemePreference;
+    focusSoundEnabled?: boolean;
+    focusPauseMediaOnDone?: boolean;
+}
 
 function getDirectionalBackdropLayout(anchor: AnchorPosition, theme: "smoked" | "crystal") {
     const base = theme === "crystal" ? "246,246,248" : "8,9,12";
@@ -26,7 +42,7 @@ function getDirectionalBackdropLayout(anchor: AnchorPosition, theme: "smoked" | 
         return {
             imageClass: "absolute inset-y-0 left-0 h-full w-[66%]",
             mask: "linear-gradient(to right, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 52%, transparent 100%)",
-            scrim: `linear-gradient(90deg, rgba(${base},0.26) 0%, rgba(${base},0.44) 52%, rgba(${base},0.74) 100%)`,
+            scrim: `linear-gradient(90deg, rgba(${base},0.34) 0%, rgba(${base},0.52) 52%, rgba(${base},0.78) 100%)`,
         };
     }
 
@@ -34,7 +50,7 @@ function getDirectionalBackdropLayout(anchor: AnchorPosition, theme: "smoked" | 
         return {
             imageClass: "absolute inset-y-0 right-0 h-full w-[66%]",
             mask: "linear-gradient(to left, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 52%, transparent 100%)",
-            scrim: `linear-gradient(270deg, rgba(${base},0.26) 0%, rgba(${base},0.44) 52%, rgba(${base},0.74) 100%)`,
+            scrim: `linear-gradient(270deg, rgba(${base},0.34) 0%, rgba(${base},0.52) 52%, rgba(${base},0.78) 100%)`,
         };
     }
 
@@ -42,14 +58,14 @@ function getDirectionalBackdropLayout(anchor: AnchorPosition, theme: "smoked" | 
         return {
             imageClass: "absolute inset-x-0 bottom-0 h-[74%] w-full",
             mask: "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 54%, transparent 100%)",
-            scrim: `linear-gradient(0deg, rgba(${base},0.26) 0%, rgba(${base},0.44) 54%, rgba(${base},0.74) 100%)`,
+            scrim: `linear-gradient(0deg, rgba(${base},0.34) 0%, rgba(${base},0.52) 54%, rgba(${base},0.78) 100%)`,
         };
     }
 
     return {
         imageClass: "absolute inset-x-0 top-0 h-[74%] w-full",
         mask: "linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 54%, transparent 100%)",
-        scrim: `linear-gradient(180deg, rgba(${base},0.26) 0%, rgba(${base},0.44) 54%, rgba(${base},0.74) 100%)`,
+        scrim: `linear-gradient(180deg, rgba(${base},0.34) 0%, rgba(${base},0.52) 54%, rgba(${base},0.78) 100%)`,
     };
 }
 
@@ -60,6 +76,7 @@ export function OverlayStage() {
     const isSettingsOpen = usePillsStore((s) => s.isSettingsOpen);
     const isRecordingShortcut = usePillsStore((s) => s.isRecordingShortcut);
     const theme = usePillsStore((s) => s.theme);
+    const themePreference = usePillsStore((s) => s.themePreference);
 
     const setActiveModule = usePillsStore((s) => s.setActiveModule);
     const expandContextual = usePillsStore((s) => s.expandContextual);
@@ -84,10 +101,11 @@ export function OverlayStage() {
     const prevViewKeyRef = useRef<string>(isSettingsOpen ? "settings" : activeModule);
     const prevCollapsedModeRef = useRef<string>("idle");
     const volumeHudTimerRef = useRef<number | null>(null);
+    const lastAlertIdRef = useRef<number | null>(null);
 
-    const [notchPulse, setNotchPulse] = useState(0);
     const [focusAlertHighlight, setFocusAlertHighlight] = useState(false);
     const [volumeHud, setVolumeHud] = useState<VolumeHudState | null>(null);
+    const [micState, setMicState] = useState<MicHudState>({ inUse: false, muted: false, hasDevice: false });
     const [trayMenu, setTrayMenu] = useState<TrayMenuState | null>(null);
     const [hydrated, setHydrated] = useState(false);
     const [viewport, setViewport] = useState(() => ({
@@ -139,6 +157,55 @@ export function OverlayStage() {
         return () => window.removeEventListener("resize", onResize);
     }, []);
 
+    useEffect(() => {
+        if (themePreference !== "system" || typeof window.matchMedia !== "function") return;
+        const mql = window.matchMedia("(prefers-color-scheme: light)");
+        const apply = (isLight: boolean) => {
+            usePillsStore.getState().setTheme(isLight ? "crystal" : "smoked");
+        };
+        const onChange = (e: MediaQueryListEvent) => apply(e.matches);
+        mql.addEventListener("change", onChange);
+        return () => mql.removeEventListener("change", onChange);
+    }, [themePreference]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const pollMic = () => {
+            invoke<MicHudState>("mic_get_state")
+                .then((next) => {
+                    if (!cancelled) setMicState(next);
+                })
+                .catch((err) => logIpcError("mic_get_state", err));
+        };
+        pollMic();
+        const id = window.setInterval(pollMic, 2500);
+        return () => {
+            cancelled = true;
+            window.clearInterval(id);
+        };
+    }, []);
+
+    const handleToggleMic = useCallback(() => {
+        invoke<MicHudState>("mic_toggle_mute")
+            .then((next) => setMicState(next))
+            .catch((err) => logIpcError("mic_toggle_mute", err));
+    }, []);
+
+    const handleToggleVolumeMute = useCallback(() => {
+        invoke<VolumeHudState>("audio_toggle_mute")
+            .then((next) => {
+                setVolumeHud(next);
+                if (volumeHudTimerRef.current !== null) {
+                    window.clearTimeout(volumeHudTimerRef.current);
+                }
+                volumeHudTimerRef.current = window.setTimeout(() => {
+                    setVolumeHud(null);
+                    volumeHudTimerRef.current = null;
+                }, 1250);
+            })
+            .catch((err) => logIpcError("audio_toggle_mute", err));
+    }, []);
+
     const syncRectsToRust = useCallback(() => {
         const list: { id: string; x: number; y: number; width: number; height: number }[] = [];
         if (notchRectRef.current) {
@@ -147,7 +214,7 @@ export function OverlayStage() {
         if (trayMenuRectRef.current) {
             list.push({ id: "tray-menu", ...trayMenuRectRef.current });
         }
-        invoke("set_pill_rects", { rects: list }).catch(() => {});
+        invoke("set_pill_rects", { rects: list }).catch((err) => logIpcError("set_pill_rects", err));
     }, []);
 
     const handleRectChange = useCallback(
@@ -158,9 +225,11 @@ export function OverlayStage() {
         [syncRectsToRust],
     );
 
+    const trayMenuItemCount = 4 + (mediaHasSession ? 1 : 0) + (focusStatus !== "idle" ? 1 : 0);
+
     const trayMenuRect = useMemo(
-        () => (trayMenu ? computeTrayMenuRect(trayMenu, viewport.w, viewport.h) : null),
-        [trayMenu, viewport.w, viewport.h],
+        () => (trayMenu ? computeTrayMenuRect(trayMenu, viewport.w, viewport.h, trayMenuItemCount) : null),
+        [trayMenu, viewport.w, viewport.h, trayMenuItemCount],
     );
 
     useEffect(() => {
@@ -179,13 +248,20 @@ export function OverlayStage() {
     useEffect(() => {
         let cancelled = false;
         let unlistenState: (() => void) | undefined;
+        let unlistenSessions: (() => void) | undefined;
         let unlistenAudio: (() => void) | undefined;
 
         invoke<MediaPayload>("media_get_state")
             .then((initial) => {
                 if (!cancelled) useMediaStore.getState().applyState(initial);
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("media_get_state", err));
+
+        invoke<MediaSessionSummary[]>("media_list_sessions")
+            .then((list) => {
+                if (!cancelled) useMediaStore.getState().applySessions(list);
+            })
+            .catch((err) => logIpcError("media_list_sessions", err));
 
         listen<MediaPayload>("media://state-changed", (event) => {
             useMediaStore.getState().applyState(event.payload);
@@ -194,7 +270,16 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenState = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(media://state-changed)", err));
+
+        listen<MediaSessionSummary[]>("media://sessions-changed", (event) => {
+            useMediaStore.getState().applySessions(event.payload);
+        })
+            .then((fn) => {
+                if (cancelled) fn();
+                else unlistenSessions = fn;
+            })
+            .catch((err) => logIpcError("listen(media://sessions-changed)", err));
 
         listen<[number, number, number, number]>("media://audio-levels", (event) => {
             useMediaStore.getState().setAudioLevels(event.payload);
@@ -203,11 +288,12 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenAudio = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(media://audio-levels)", err));
 
         return () => {
             cancelled = true;
             unlistenState?.();
+            unlistenSessions?.();
             unlistenAudio?.();
         };
     }, []);
@@ -223,21 +309,35 @@ export function OverlayStage() {
         let unlistenTrayMenu: (() => void) | undefined;
         let unlistenTrayDismiss: (() => void) | undefined;
 
+        const applySettingsPatch = (cfg: HydratedSettings | null) => {
+            if (!cfg) return;
+            const store = usePillsStore.getState();
+            if (cfg.anchor) store.setAnchor(cfg.anchor);
+            if (typeof cfg.opacity === "number") store.setOpacity(cfg.opacity);
+            if (cfg.theme) store.setThemePreference(cfg.theme);
+            store.setFocusPrefs({
+                soundEnabled: cfg.focusSoundEnabled,
+                pauseMediaOnDone: cfg.focusPauseMediaOnDone,
+            });
+        };
+
         Promise.all([
-            invoke<{ anchor?: AnchorPosition; opacity?: number }>("settings_get").catch(() => null),
-            invoke<string>("settings_get_effective_theme").catch(() => null),
+            invoke<HydratedSettings>("settings_get").catch((err) => {
+                logIpcError("settings_get", err);
+                return null;
+            }),
+            invoke<string>("settings_get_effective_theme").catch((err) => {
+                logIpcError("settings_get_effective_theme", err);
+                return null;
+            }),
         ])
             .then(([cfg, resolvedTheme]) => {
                 if (cancelled) return;
-                if (cfg?.anchor) {
-                    usePillsStore.getState().setAnchor(cfg.anchor);
-                }
-                if (typeof cfg?.opacity === "number") {
-                    usePillsStore.getState().setOpacity(cfg.opacity);
-                }
+                applySettingsPatch(cfg);
                 if (resolvedTheme) {
                     usePillsStore.getState().setTheme(resolvedTheme === "crystal" ? "crystal" : "smoked");
                 }
+                void useShelfStore.getState().hydratePersistedPaths();
             })
             .finally(() => {
                 if (!cancelled) setHydrated(true);
@@ -250,21 +350,16 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenTheme = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(settings://theme-changed)", err));
 
-        listen<{ anchor?: AnchorPosition; opacity?: number }>("settings://changed", (event) => {
-            if (event.payload?.anchor) {
-                usePillsStore.getState().setAnchor(event.payload.anchor);
-            }
-            if (typeof event.payload?.opacity === "number") {
-                usePillsStore.getState().setOpacity(event.payload.opacity);
-            }
+        listen<HydratedSettings>("settings://changed", (event) => {
+            applySettingsPatch(event.payload);
         })
             .then((fn) => {
                 if (cancelled) fn();
                 else unlistenSettings = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(settings://changed)", err));
 
         listen<AnchorPosition>("window://anchor-changed", (event) => {
             usePillsStore.getState().setAnchor(event.payload);
@@ -273,7 +368,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenAnchor = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(window://anchor-changed)", err));
 
         listen("island://toggle-expand", () => {
             const hasMedia = useMediaStore.getState().hasSession;
@@ -284,7 +379,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenToggle = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(island://toggle-expand)", err));
 
         listen("island://open-settings", () => {
             setTrayMenu(null);
@@ -295,7 +390,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenOpenSettings = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(island://open-settings)", err));
 
         listen<TrayMenuState>("tray://context-menu", (event) => {
             setTrayMenu(event.payload);
@@ -304,7 +399,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenTrayMenu = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(tray://context-menu)", err));
 
         listen("tray://context-menu-dismiss", () => {
             setTrayMenu(null);
@@ -313,7 +408,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenTrayDismiss = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(tray://context-menu-dismiss)", err));
 
         listen("island://cursor-outside", () => {
             const store = usePillsStore.getState();
@@ -325,7 +420,7 @@ export function OverlayStage() {
                 if (cancelled) fn();
                 else unlistenOutside = fn;
             })
-            .catch(() => {});
+            .catch((err) => logIpcError("listen(island://cursor-outside)", err));
 
         return () => {
             cancelled = true;
@@ -357,7 +452,6 @@ export function OverlayStage() {
                     shelf.setDragOver(false);
                     void shelf.addPaths(payload.paths);
                     usePillsStore.getState().openModule("shelf");
-                    setNotchPulse((n) => n + 1);
                 } else {
                     shelf.setDragOver(false);
                 }
@@ -366,7 +460,7 @@ export function OverlayStage() {
                     if (cancelled) fn();
                     else unlistenDragDrop = fn;
                 })
-                .catch(() => {});
+                .catch((err) => logIpcError("onDragDropEvent", err));
         } catch {}
 
         return () => {
@@ -389,7 +483,7 @@ export function OverlayStage() {
 
     const handleAnchorChange = useCallback((nextAnchor: AnchorPosition) => {
         usePillsStore.getState().setAnchor(nextAnchor);
-        invoke("window_set_anchor", { anchor: nextAnchor }).catch(() => {});
+        invoke("window_set_anchor", { anchor: nextAnchor }).catch((err) => logIpcError("window_set_anchor", err));
     }, []);
 
     const handleHtmlDragEnter = useCallback((e: React.DragEvent<HTMLElement>) => {
@@ -421,7 +515,6 @@ export function OverlayStage() {
             e.preventDefault();
             void shelf.addImageBlob(imageFile);
             usePillsStore.getState().openModule("shelf");
-            setNotchPulse((n) => n + 1);
             return;
         }
         const text = e.dataTransfer?.getData("text/plain") ?? "";
@@ -429,7 +522,6 @@ export function OverlayStage() {
             e.preventDefault();
             shelf.addTextSnippet(text);
             usePillsStore.getState().openModule("shelf");
-            setNotchPulse((n) => n + 1);
         }
     }, []);
 
@@ -440,17 +532,21 @@ export function OverlayStage() {
 
     useEffect(() => {
         if (!focusCompletionAlert) return;
-        setNotchPulse((n) => n + 1);
+        if (lastAlertIdRef.current !== focusCompletionAlert.id) {
+            lastAlertIdRef.current = focusCompletionAlert.id;
+            const { focusSoundEnabled, focusPauseMediaOnDone } = usePillsStore.getState();
+            if (focusSoundEnabled) {
+                playFocusChime(focusCompletionAlert.kind);
+            }
+            if (focusCompletionAlert.kind === "focus-done" && focusPauseMediaOnDone) {
+                useMediaStore.getState().pauseIfPlaying();
+            }
+        }
+
         setFocusAlertHighlight(true);
-
-        const rimTimer = window.setTimeout(() => setFocusAlertHighlight(false), 1600);
-        const alertTimer = window.setTimeout(() => clearFocusCompletionAlert(), 3500);
-
-        return () => {
-            window.clearTimeout(rimTimer);
-            window.clearTimeout(alertTimer);
-        };
-    }, [focusCompletionAlert, clearFocusCompletionAlert]);
+        const rimTimer = window.setTimeout(() => setFocusAlertHighlight(false), 2000);
+        return () => window.clearTimeout(rimTimer);
+    }, [focusCompletionAlert]);
 
     useEffect(() => {
         return () => {
@@ -478,7 +574,7 @@ export function OverlayStage() {
                         volumeHudTimerRef.current = null;
                     }, 1250);
                 })
-                .catch(() => {});
+                .catch((err) => logIpcError("audio_adjust_volume", err));
         },
         [expanded, isSettingsOpen, activeModule],
     );
@@ -555,6 +651,14 @@ export function OverlayStage() {
         expandContextual(mediaHasSession, hasActiveFocus);
     };
 
+    const collapsedAriaLabel = focusCompletionAlert
+        ? "Foco concluído — abrir FlowNotch"
+        : showMediaCompact
+          ? "Abrir controles de mídia do FlowNotch"
+          : showFocusCompact
+            ? "Abrir temporizador de foco do FlowNotch"
+            : "Expandir FlowNotch";
+
     return (
         <main
             className="relative h-full w-full overflow-hidden select-none"
@@ -574,7 +678,7 @@ export function OverlayStage() {
                 collapsedHeight={collapsedDims.height}
                 preventAutoCollapse={isRecordingShortcut}
                 highlightBorder={isShelfDragOver || focusAlertHighlight}
-                pulseKey={notchPulse}
+                collapsedAriaLabel={collapsedAriaLabel}
                 onExpand={handleExpand}
                 onCollapse={collapse}
                 onAnchorChange={handleAnchorChange}
@@ -602,15 +706,15 @@ export function OverlayStage() {
                                     className="h-full w-full"
                                     imgStyle={{
                                         opacity: !expanded
-                                            ? 0.44
+                                            ? 0.34
                                             : isSettingsOpen
                                               ? theme === "crystal"
-                                                  ? 0.24
-                                                  : 0.3
+                                                  ? 0.18
+                                                  : 0.22
                                               : theme === "crystal"
-                                                ? 0.38
-                                                : 0.5,
-                                        filter: "blur(20px) saturate(1.08)",
+                                                ? 0.26
+                                                : 0.36,
+                                        filter: "blur(20px) saturate(1.06)",
                                         transform: "scale(1.12)",
                                     }}
                                 />
@@ -627,7 +731,9 @@ export function OverlayStage() {
                             focusCompletionAlert={focusCompletionAlert}
                             showMediaCompact={showMediaCompact}
                             showFocusCompact={showFocusCompact}
-                            hasShelfItems={shelfItemCount > 0}
+                            shelfItemCount={shelfItemCount}
+                            mic={micState}
+                            onToggleMic={handleToggleMic}
                         />
                     </div>
                 }
@@ -638,14 +744,24 @@ export function OverlayStage() {
                             activeModule={activeModule}
                             isSettingsOpen={isSettingsOpen}
                             volumeHud={volumeHud}
+                            mic={micState}
                             hasActiveFocus={hasActiveFocus}
                             isFocusRunning={isFocusRunning}
                             focusRemainingMs={focusRemainingMs}
                             onSelectModule={setActiveModule}
                             onToggleSettings={toggleSettings}
+                            onToggleMic={handleToggleMic}
+                            onToggleVolumeMute={handleToggleVolumeMute}
                         />
 
-                        <div ref={moduleContentRef} className="min-h-0 flex-1">
+                        <div
+                            ref={moduleContentRef}
+                            id={isSettingsOpen ? "notch-panel-settings" : `notch-panel-${activeModule}`}
+                            role={isSettingsOpen ? "region" : "tabpanel"}
+                            aria-labelledby={!isSettingsOpen ? `notch-tab-${activeModule}` : undefined}
+                            aria-label={isSettingsOpen ? "Configurações" : MODULE_META[activeModule].label}
+                            className="min-h-0 flex-1"
+                        >
                             {isSettingsOpen ? (
                                 <SettingsModule />
                             ) : activeModule === "shelf" ? (
@@ -667,6 +783,7 @@ export function OverlayStage() {
                         externalOpenGraceUntilRef.current = Date.now() + 2500;
                         usePillsStore.getState().openSettings();
                     }}
+                    onResetAnchor={() => handleAnchorChange("top-center")}
                     onClose={() => setTrayMenu(null)}
                 />
             )}

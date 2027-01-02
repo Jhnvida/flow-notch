@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
-import { usePillsStore } from "../../../stores/usePillsStore";
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MIN_OPACITY, usePillsStore } from "../../../stores/usePillsStore";
 import type { AnchorPosition } from "../../../types";
+import { logIpcError } from "../../../utils/ipc";
 import type { ShortcutStatus } from "../../../utils/shortcuts";
+import { Button } from "../../ui/Button";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Slider } from "../../ui/Slider";
 import { SurfaceCard } from "../../ui/SurfaceCard";
@@ -12,13 +15,14 @@ import { ShortcutRecorder } from "./ShortcutRecorder";
 interface AppSettings {
     theme: "smoked" | "crystal" | "system";
     monitorIndex: number;
-    topMargin: number;
     autoHideFullscreen: boolean;
     autostart: boolean;
     globalShortcut: string;
     anchor: AnchorPosition;
     opacity: number;
     hideFromCapture: boolean;
+    focusSoundEnabled: boolean;
+    focusPauseMediaOnDone: boolean;
 }
 
 interface MonitorInfo {
@@ -30,21 +34,49 @@ interface MonitorInfo {
 }
 
 const THEME_OPTIONS: readonly { id: AppSettings["theme"]; label: string }[] = [
-    { id: "smoked", label: "Preto" },
+    { id: "smoked", label: "Escuro" },
     { id: "crystal", label: "Claro" },
     { id: "system", label: "Sistema" },
 ];
 
-const MIN_OPACITY = 0.45;
+const ANCHOR_GRID: readonly (AnchorPosition | null)[] = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "center-left",
+    null,
+    "center-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+];
+
+const ANCHOR_LABELS: Record<AnchorPosition, string> = {
+    "top-left": "Superior esquerdo",
+    "top-center": "Topo centro",
+    "top-right": "Superior direito",
+    "center-left": "Lateral esquerda",
+    "center-right": "Lateral direita",
+    "bottom-left": "Inferior esquerdo",
+    "bottom-center": "Base centro",
+    "bottom-right": "Inferior direito",
+};
+
 const MAX_OPACITY = 1.0;
 
 export function SettingsModule() {
     const [settings, setSettings] = useState<AppSettings | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
     const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
     const [shortcutStatus, setShortcutStatus] = useState<ShortcutStatus | null>(null);
     const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null);
 
-    useEffect(() => {
+    const settingsRef = useRef<AppSettings | null>(null);
+    const saveSeqRef = useRef(0);
+
+    const loadAll = useCallback(() => {
+        setLoadError(null);
         let cancelled = false;
 
         Promise.all([
@@ -54,6 +86,7 @@ export function SettingsModule() {
         ])
             .then(([cfg, mons, sc]) => {
                 if (cancelled) return;
+                settingsRef.current = cfg;
                 setSettings(cfg);
                 setMonitors(mons);
                 setShortcutStatus(sc);
@@ -64,22 +97,59 @@ export function SettingsModule() {
                     setShortcutFeedback(sc.error);
                 }
             })
-            .catch(() => {});
+            .catch((err) => {
+                logIpcError("settings_get", err);
+                if (!cancelled) {
+                    setLoadError("Não foi possível carregar as preferências.");
+                }
+            });
 
         return () => {
             cancelled = true;
         };
     }, []);
 
+    useEffect(() => {
+        const cancelLoad = loadAll();
+        let unlistenChanged: (() => void) | undefined;
+
+        listen<AppSettings>("settings://changed", (event) => {
+            settingsRef.current = event.payload;
+            setSettings(event.payload);
+        })
+            .then((fn) => {
+                unlistenChanged = fn;
+            })
+            .catch((err) => logIpcError("listen(settings://changed)", err));
+
+        return () => {
+            cancelLoad();
+            unlistenChanged?.();
+        };
+    }, [loadAll]);
+
     const persistPatch = useCallback((patch: Partial<AppSettings>) => {
-        setSettings((prev) => {
-            if (!prev) return prev;
-            const next: AppSettings = { ...prev, ...patch };
-            void invoke<AppSettings>("settings_update", { newSettings: next })
-                .then((saved) => setSettings(saved))
-                .catch(() => {});
-            return next;
-        });
+        const current = settingsRef.current;
+        if (!current) return;
+        const next: AppSettings = { ...current, ...patch };
+        settingsRef.current = next;
+        setSettings(next);
+        setSaveError(null);
+
+        const seq = ++saveSeqRef.current;
+        void invoke<AppSettings>("settings_update", { newSettings: next })
+            .then((saved) => {
+                if (seq === saveSeqRef.current) {
+                    settingsRef.current = saved;
+                    setSettings(saved);
+                }
+            })
+            .catch((err) => {
+                logIpcError("settings_update", err);
+                if (seq === saveSeqRef.current) {
+                    setSaveError(typeof err === "string" ? err : "Falha ao salvar preferência.");
+                }
+            });
     }, []);
 
     const handleCycleMonitor = () => {
@@ -91,8 +161,24 @@ export function SettingsModule() {
     const currentMonitor = monitors.find((m) => m.index === settings?.monitorIndex) ?? monitors[0] ?? null;
 
     const monitorShortLabel = currentMonitor
-        ? `Monitor ${currentMonitor.index + 1}${currentMonitor.isPrimary ? " (Principal)" : ""}`
+        ? `Monitor ${currentMonitor.index + 1} · ${currentMonitor.width}×${currentMonitor.height}`
         : "Principal";
+
+    if (loadError) {
+        return (
+            <div
+                data-layer="body"
+                className="flex h-full w-full flex-col items-center justify-center gap-3 text-center"
+            >
+                <p role="alert" className="text-[12.5px]" style={{ color: "var(--accent-destructive)" }}>
+                    {loadError}
+                </p>
+                <Button variant="secondary" size="sm" onClick={loadAll}>
+                    Tentar novamente
+                </Button>
+            </div>
+        );
+    }
 
     if (!settings) {
         return (
@@ -104,7 +190,7 @@ export function SettingsModule() {
             >
                 <div className="flex flex-col gap-1.5">
                     <div className="h-3 w-14 rounded-full" style={{ background: "var(--surface-control)" }} />
-                    <SurfaceCard className="h-[120px] w-full" />
+                    <SurfaceCard className="h-[140px] w-full" />
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <div className="h-3 w-14 rounded-full" style={{ background: "var(--surface-control)" }} />
@@ -115,7 +201,7 @@ export function SettingsModule() {
     }
 
     const keepVisibleFullscreen = !settings.autoHideFullscreen;
-    const opacityVal = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, settings.opacity ?? 1));
+    const opacityVal = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, settings.opacity ?? 0.86));
     const opacityPct = Math.round(opacityVal * 100);
 
     return (
@@ -124,6 +210,17 @@ export function SettingsModule() {
             className="shelf-scroll flex h-full w-full flex-col gap-3 overflow-y-auto pr-0.5"
             data-no-window-drag
         >
+            {saveError && (
+                <p
+                    role="alert"
+                    aria-live="assertive"
+                    className="rounded-[8px] px-2.5 py-1.5 text-[11px]"
+                    style={{ background: "var(--accent-destructive-soft)", color: "var(--accent-destructive)" }}
+                >
+                    {saveError}
+                </p>
+            )}
+
             <section aria-label="Interface" className="flex flex-col gap-1.5">
                 <h3 className="px-1 text-[11px] leading-none font-medium" style={{ color: "var(--ink-tertiary)" }}>
                     Interface
@@ -155,7 +252,7 @@ export function SettingsModule() {
                             value={opacityVal}
                             min={MIN_OPACITY}
                             max={MAX_OPACITY}
-                            step={0.05}
+                            step={0.04}
                             ariaLabel="Opacidade do notch"
                             ariaValueText={`${opacityPct}%`}
                             displayLabel={`${opacityPct}%`}
@@ -179,8 +276,9 @@ export function SettingsModule() {
                         <span className="text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
                             Monitor
                         </span>
-                        <button
-                            type="button"
+                        <Button
+                            variant="secondary"
+                            size="sm"
                             disabled={monitors.length <= 1}
                             onClick={handleCycleMonitor}
                             title={
@@ -188,17 +286,97 @@ export function SettingsModule() {
                                     ? "Clique para alternar entre os monitores"
                                     : (currentMonitor?.label ?? "Monitor principal")
                             }
-                            className="flex h-7 w-[172px] shrink-0 items-center justify-center truncate rounded-[8px] px-2.5 text-[11px] font-medium transition-[background-color,transform] outline-none enabled:cursor-pointer enabled:hover:bg-(--surface-control-hover) enabled:active:scale-[0.96] disabled:opacity-75"
+                            className="w-[172px] rounded-[8px] px-2.5 text-[11px]"
+                        >
+                            <span className="truncate">{monitorShortLabel}</span>
+                        </Button>
+                    </div>
+
+                    <div
+                        className="flex items-center justify-between gap-2 border-t px-3.5 py-2"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                    >
+                        <div className="min-w-0">
+                            <span className="block text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
+                                Posição
+                            </span>
+                            <span className="block text-[10.5px]" style={{ color: "var(--ink-tertiary)" }}>
+                                {ANCHOR_LABELS[settings.anchor]}
+                            </span>
+                        </div>
+                        <div
+                            role="group"
+                            aria-label="Posição de ancoragem na tela"
+                            className="grid w-[78px] shrink-0 grid-cols-3 gap-1 rounded-[8px] p-1"
                             style={{
                                 background: "var(--surface-control)",
                                 border: "1px solid var(--border-subtle)",
-                                color: "var(--ink-primary)",
-                                transitionDuration: "var(--dur-micro)",
-                                transitionTimingFunction: "var(--ease-snap)",
                             }}
                         >
-                            <span className="truncate">{monitorShortLabel}</span>
-                        </button>
+                            {ANCHOR_GRID.map((pos, idx) =>
+                                pos ? (
+                                    <button
+                                        key={pos}
+                                        type="button"
+                                        aria-label={ANCHOR_LABELS[pos]}
+                                        aria-pressed={settings.anchor === pos}
+                                        title={ANCHOR_LABELS[pos]}
+                                        onClick={() => persistPatch({ anchor: pos })}
+                                        className="flex h-4 w-full cursor-pointer items-center justify-center rounded-[4px] transition-colors outline-none hover:bg-(--surface-control-hover)"
+                                        style={{
+                                            background:
+                                                settings.anchor === pos ? "var(--btn-primary-bg)" : "transparent",
+                                        }}
+                                    >
+                                        <span
+                                            aria-hidden="true"
+                                            className="h-1.25 w-1.25 rounded-full"
+                                            style={{
+                                                background:
+                                                    settings.anchor === pos
+                                                        ? "var(--btn-primary-fg)"
+                                                        : "var(--ink-tertiary)",
+                                            }}
+                                        />
+                                    </button>
+                                ) : (
+                                    <span key={`center-${idx}`} aria-hidden="true" className="h-4 w-full" />
+                                ),
+                            )}
+                        </div>
+                    </div>
+                </SurfaceCard>
+            </section>
+
+            <section aria-label="Foco" className="flex flex-col gap-1.5">
+                <h3 className="px-1 text-[11px] leading-none font-medium" style={{ color: "var(--ink-tertiary)" }}>
+                    Foco
+                </h3>
+
+                <SurfaceCard className="flex flex-col">
+                    <div className="flex h-10 items-center justify-between gap-2 px-3.5">
+                        <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
+                            Alerta sonoro ao concluir
+                        </span>
+                        <Switch
+                            checked={settings.focusSoundEnabled}
+                            onChange={(v) => persistPatch({ focusSoundEnabled: v })}
+                            ariaLabel="Tocar alerta sonoro ao concluir ciclo de foco"
+                        />
+                    </div>
+
+                    <div
+                        className="flex h-10 items-center justify-between gap-2 border-t px-3.5"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                    >
+                        <span className="truncate text-[13px] font-normal" style={{ color: "var(--ink-primary)" }}>
+                            Pausar mídia ao concluir
+                        </span>
+                        <Switch
+                            checked={settings.focusPauseMediaOnDone}
+                            onChange={(v) => persistPatch({ focusPauseMediaOnDone: v })}
+                            ariaLabel="Pausar reprodução de mídia ao concluir ciclo de foco"
+                        />
                     </div>
                 </SurfaceCard>
             </section>
@@ -260,13 +438,24 @@ export function SettingsModule() {
                                 status={shortcutStatus}
                                 onStatusChange={(next) => {
                                     setShortcutStatus(next);
+                                    if (settingsRef.current) {
+                                        settingsRef.current = {
+                                            ...settingsRef.current,
+                                            globalShortcut: next.configured,
+                                        };
+                                    }
                                     setSettings((prev) => (prev ? { ...prev, globalShortcut: next.configured } : prev));
                                 }}
                                 onFeedback={setShortcutFeedback}
                             />
                         </div>
                         {shortcutFeedback && (
-                            <p className="text-[11px] leading-snug" style={{ color: "var(--accent-destructive)" }}>
+                            <p
+                                role="alert"
+                                aria-live="assertive"
+                                className="text-[11px] leading-snug"
+                                style={{ color: "var(--accent-destructive)" }}
+                            >
                                 {shortcutFeedback}
                             </p>
                         )}

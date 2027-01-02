@@ -534,13 +534,19 @@ pub fn update_shortcut(app: &AppHandle, raw_shortcut: &str) -> Result<ShortcutSt
                 None
             };
 
-            {
+            let status = {
                 let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
                 guard.active = restored;
                 if was_suspended {
                     guard.suspended = true;
                 }
-            }
+                if restored.is_none() && !was_suspended {
+                    guard.last_error = Some(classified.message().to_string());
+                    guard.has_conflict = matches!(classified, ShortcutError::Conflict(_));
+                }
+                guard.status()
+            };
+            let _ = app.emit("shortcut://status-changed", &status);
 
             Err(classified)
         }

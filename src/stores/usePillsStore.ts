@@ -2,6 +2,10 @@ import { create } from "zustand";
 import type { AnchorPosition, GlassTheme } from "../types";
 
 export type PillId = "media" | "shelf" | "focus";
+export type ThemePreference = GlassTheme | "system";
+
+export const MIN_OPACITY = 0.68;
+export const DEFAULT_OPACITY = 0.86;
 
 export function isVerticalAnchor(anchor: AnchorPosition): boolean {
     return anchor === "center-left" || anchor === "center-right";
@@ -25,16 +29,16 @@ export function getUnifiedNotchDimensions(
 
     if (!expanded) {
         if (showMediaCompact && showFocusCompact && !transientWide) {
-            return vertical ? { width: 32, height: 288 } : { width: 288, height: 32 };
+            return vertical ? { width: 30, height: 316 } : { width: 316, height: 30 };
         }
         if (showMediaCompact || transientWide) {
-            return vertical ? { width: 32, height: 240 } : { width: 240, height: 32 };
+            return vertical ? { width: 30, height: 264 } : { width: 264, height: 30 };
         }
-        return vertical ? { width: 32, height: 116 } : { width: 116, height: 32 };
+        return vertical ? { width: 30, height: 164 } : { width: 164, height: 30 };
     }
 
     if (isSettingsOpen) {
-        return { width: 408, height: Math.min(404, Math.max(296, viewportH - 48)) };
+        return { width: 408, height: Math.min(436, Math.max(300, viewportH - 48)) };
     }
 
     return { width: 408, height: 188 };
@@ -47,7 +51,10 @@ interface PillsStore {
     isSettingsOpen: boolean;
     isRecordingShortcut: boolean;
     theme: GlassTheme;
+    themePreference: ThemePreference;
     opacity: number;
+    focusSoundEnabled: boolean;
+    focusPauseMediaOnDone: boolean;
 
     setAnchor: (anchor: AnchorPosition) => void;
     setActiveModule: (id: PillId) => void;
@@ -56,11 +63,12 @@ interface PillsStore {
     collapse: () => void;
     toggleExpanded: (hasActiveMedia: boolean, hasActiveFocus: boolean) => void;
     openSettings: () => void;
-    closeSettings: () => void;
     toggleSettings: () => void;
     setRecordingShortcut: (recording: boolean) => void;
     setTheme: (theme: GlassTheme) => void;
+    setThemePreference: (pref: ThemePreference) => void;
     setOpacity: (opacity: number) => void;
+    setFocusPrefs: (prefs: { soundEnabled?: boolean; pauseMediaOnDone?: boolean }) => void;
 }
 
 export const usePillsStore = create<PillsStore>((set) => ({
@@ -70,7 +78,10 @@ export const usePillsStore = create<PillsStore>((set) => ({
     isSettingsOpen: false,
     isRecordingShortcut: false,
     theme: "smoked",
-    opacity: 0.82,
+    themePreference: "smoked",
+    opacity: DEFAULT_OPACITY,
+    focusSoundEnabled: true,
+    focusPauseMediaOnDone: false,
 
     setAnchor: (anchor) => set({ anchor }),
 
@@ -127,12 +138,6 @@ export const usePillsStore = create<PillsStore>((set) => ({
             isSettingsOpen: true,
         }),
 
-    closeSettings: () =>
-        set({
-            isSettingsOpen: false,
-            isRecordingShortcut: false,
-        }),
-
     toggleSettings: () =>
         set((prev) =>
             prev.isSettingsOpen
@@ -149,17 +154,29 @@ export const usePillsStore = create<PillsStore>((set) => ({
     setRecordingShortcut: (isRecordingShortcut) => set({ isRecordingShortcut }),
 
     setTheme: (theme) => {
-        document.documentElement.dataset.theme = theme;
+        if (typeof document !== "undefined") {
+            document.documentElement.dataset.theme = theme;
+        }
         set({ theme });
     },
 
+    setThemePreference: (themePreference) => set({ themePreference }),
+
     setOpacity: (opacity) => {
-        const clamped = Math.min(1, Math.max(0.45, opacity));
-        document.documentElement.style.setProperty("--notch-opacity", clamped.toFixed(2));
-        document.documentElement.style.setProperty(
-            "--notch-blur",
-            clamped < 0.99 ? `${Math.round((1 - clamped) * 32)}px` : "0px",
-        );
+        const clamped = Math.min(1, Math.max(MIN_OPACITY, opacity));
+        if (typeof document !== "undefined") {
+            document.documentElement.style.setProperty("--notch-opacity", clamped.toFixed(2));
+            document.documentElement.style.setProperty(
+                "--notch-blur",
+                clamped < 0.99 ? `${Math.round((1 - clamped) * 40)}px` : "0px",
+            );
+        }
         set({ opacity: clamped });
     },
+
+    setFocusPrefs: ({ soundEnabled, pauseMediaOnDone }) =>
+        set((prev) => ({
+            focusSoundEnabled: soundEnabled ?? prev.focusSoundEnabled,
+            focusPauseMediaOnDone: pauseMediaOnDone ?? prev.focusPauseMediaOnDone,
+        })),
 }));

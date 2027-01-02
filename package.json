@@ -2,14 +2,14 @@
     "name": "flow-notch",
     "private": true,
     "version": "1.1.0",
-    "description": "Liquid Glass floating productivity island for Windows (SMTC Media, File Shelf, Pomodoro Focus)",
+    "description": "Monochrome Architectural Glass floating productivity notch for Windows (SMTC Media, File Shelf, Pomodoro Focus)",
     "license": "MIT",
     "type": "module",
     "scripts": {
         "dev": "vite",
         "build": "tsc && vite build",
         "preview": "vite preview",
-        "test": "node --test tests/shortcuts.test.ts tests/shelf.test.ts",
+        "test": "node --test tests/shortcuts.test.ts tests/shelf.test.ts tests/notchGeometry.test.ts tests/focus.test.ts",
         "tauri": "tauri"
     },
     "dependencies": {

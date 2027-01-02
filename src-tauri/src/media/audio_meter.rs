@@ -192,12 +192,14 @@ mod win_loopback {
     const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
     const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
 
+    const SUBTYPE_PCM_DATA1: u32 = 0x0000_0001;
     const SUBTYPE_IEEE_FLOAT_DATA1: u32 = 0x0000_0003;
 
     #[derive(Clone, Copy)]
     enum SampleFormat {
         F32,
         I16,
+        I24,
         I32,
     }
 
@@ -226,6 +228,10 @@ mod win_loopback {
                 let sample_rate = wfx.nSamplesPerSec;
                 let channels = (wfx.nChannels as usize).max(1);
                 let format = detect_sample_format(pwfx, &wfx);
+                let Some(format) = format else {
+                    CoTaskMemFree(Some(pwfx as *const std::ffi::c_void));
+                    return None;
+                };
 
                 let init_res = client.Initialize(
                     AUDCLNT_SHAREMODE_SHARED,
@@ -238,7 +244,6 @@ mod win_loopback {
 
                 CoTaskMemFree(Some(pwfx as *const std::ffi::c_void));
 
-                let format = format?;
                 init_res.ok()?;
 
                 let capture: IAudioCaptureClient = client.GetService().ok()?;
@@ -301,6 +306,25 @@ mod win_loopback {
                                     analyzer.push_sample(mono);
                                 }
                             }
+                            SampleFormat::I24 => {
+                                let bytes_per_frame = self.channels * 3;
+                                let slice = std::slice::from_raw_parts(
+                                    data_ptr as *const u8,
+                                    frames * bytes_per_frame,
+                                );
+                                for frame in slice.chunks_exact(bytes_per_frame) {
+                                    let mut sum = 0.0_f32;
+                                    for sample_bytes in frame.as_chunks::<3>().0 {
+                                        let raw = ((sample_bytes[0] as i32)
+                                            | ((sample_bytes[1] as i32) << 8)
+                                            | ((sample_bytes[2] as i32) << 16))
+                                            << 8
+                                            >> 8;
+                                        sum += raw as f32 / 8_388_608.0;
+                                    }
+                                    analyzer.push_sample(sum / self.channels as f32);
+                                }
+                            }
                             SampleFormat::I32 => {
                                 let slice = std::slice::from_raw_parts(
                                     data_ptr as *const i32,
@@ -340,6 +364,7 @@ mod win_loopback {
         match wfx.wFormatTag {
             WAVE_FORMAT_IEEE_FLOAT if wfx.wBitsPerSample == 32 => Some(SampleFormat::F32),
             WAVE_FORMAT_PCM if wfx.wBitsPerSample == 16 => Some(SampleFormat::I16),
+            WAVE_FORMAT_PCM if wfx.wBitsPerSample == 24 => Some(SampleFormat::I24),
             WAVE_FORMAT_PCM if wfx.wBitsPerSample == 32 => Some(SampleFormat::I32),
             WAVE_FORMAT_EXTENSIBLE if wfx.cbSize >= 22 => {
                 let data1 = unsafe {
@@ -348,9 +373,11 @@ mod win_loopback {
                 };
                 if data1 == SUBTYPE_IEEE_FLOAT_DATA1 && wfx.wBitsPerSample == 32 {
                     Some(SampleFormat::F32)
-                } else if wfx.wBitsPerSample == 16 {
+                } else if data1 == SUBTYPE_PCM_DATA1 && wfx.wBitsPerSample == 16 {
                     Some(SampleFormat::I16)
-                } else if wfx.wBitsPerSample == 32 {
+                } else if data1 == SUBTYPE_PCM_DATA1 && wfx.wBitsPerSample == 24 {
+                    Some(SampleFormat::I24)
+                } else if data1 == SUBTYPE_PCM_DATA1 && wfx.wBitsPerSample == 32 {
                     Some(SampleFormat::I32)
                 } else {
                     None
@@ -405,6 +432,8 @@ pub fn start_audio_meter(app: AppHandle, is_playing: Arc<AtomicBool>) {
                 if loopback.is_some() {
                     loopback = None;
                 }
+                fallback_meter = None;
+                retry_ticks = 0;
                 if !last_sent_zero {
                     analyzer.reset();
                     last_emitted = [REST_LEVEL; 4];
@@ -447,28 +476,35 @@ pub fn start_audio_meter(app: AppHandle, is_playing: Arc<AtomicBool>) {
                     }
                 }
             } else if let Some(meter) = fallback_meter.as_ref() {
-                unsafe { meter.GetPeakValue().ok() }.map(|peak| {
-                    let p = peak.clamp(0.0, 1.0);
-                    if p > fallback_agc {
-                        fallback_agc += (p - fallback_agc) * 0.3;
-                    } else {
-                        fallback_agc = (fallback_agc * 0.985).max(0.08);
+                match unsafe { meter.GetPeakValue() } {
+                    Ok(peak) => {
+                        let p = peak.clamp(0.0, 1.0);
+                        if p > fallback_agc {
+                            fallback_agc += (p - fallback_agc) * 0.3;
+                        } else {
+                            fallback_agc = (fallback_agc * 0.985).max(0.08);
+                        }
+                        let energy = (p / (fallback_agc * 1.1)).clamp(0.0, 1.0);
+                        fallback_phase += 0.28 + energy * 0.22;
+                        let mods = [
+                            0.55 + 0.45 * (fallback_phase * 1.3).sin().abs(),
+                            0.65 + 0.35 * (fallback_phase * 0.9 + 1.1).sin().abs(),
+                            0.60 + 0.40 * (fallback_phase * 1.1 + 2.3).sin().abs(),
+                            0.50 + 0.50 * (fallback_phase * 1.5 + 0.6).sin().abs(),
+                        ];
+                        let mut out = [REST_LEVEL; 4];
+                        for i in 0..4 {
+                            let target = REST_LEVEL + energy * mods[i] * (1.0 - REST_LEVEL);
+                            out[i] = last_emitted[i] + (target - last_emitted[i]) * 0.45;
+                        }
+                        Some(out)
                     }
-                    let energy = (p / (fallback_agc * 1.1)).clamp(0.0, 1.0);
-                    fallback_phase += 0.28 + energy * 0.22;
-                    let mods = [
-                        0.55 + 0.45 * (fallback_phase * 1.3).sin().abs(),
-                        0.65 + 0.35 * (fallback_phase * 0.9 + 1.1).sin().abs(),
-                        0.60 + 0.40 * (fallback_phase * 1.1 + 2.3).sin().abs(),
-                        0.50 + 0.50 * (fallback_phase * 1.5 + 0.6).sin().abs(),
-                    ];
-                    let mut out = [REST_LEVEL; 4];
-                    for i in 0..4 {
-                        let target = REST_LEVEL + energy * mods[i] * (1.0 - REST_LEVEL);
-                        out[i] = last_emitted[i] + (target - last_emitted[i]) * 0.45;
+                    Err(_) => {
+                        fallback_meter = None;
+                        retry_ticks = 0;
+                        None
                     }
-                    out
-                })
+                }
             } else {
                 None
             };

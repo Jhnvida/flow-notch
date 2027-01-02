@@ -22,7 +22,8 @@ pub fn start_fullscreen_watcher(
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect, HWND_TOPMOST,
-        IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WS_CAPTION,
+        IsWindow, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+        WS_CAPTION,
     };
 
     thread::spawn(move || {
@@ -52,6 +53,10 @@ pub fn start_fullscreen_watcher(
         };
 
         loop {
+            if unsafe { !IsWindow(self_hwnd).as_bool() } {
+                break;
+            }
+
             let auto_hide = settings_state
                 .lock()
                 .map(|s| s.auto_hide_fullscreen)
@@ -99,6 +104,7 @@ pub fn start_fullscreen_watcher(
                 }
 
                 let mut fg_full = false;
+                let mut d3d_on_same_monitor = true;
                 let fg = GetForegroundWindow();
                 if !fg.0.is_null()
                     && fg != self_hwnd
@@ -107,8 +113,9 @@ pub fn start_fullscreen_watcher(
                 {
                     let self_mon = MonitorFromWindow(self_hwnd, MONITOR_DEFAULTTONEAREST);
                     let fg_mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+                    d3d_on_same_monitor = self_mon == fg_mon;
 
-                    if self_mon == fg_mon {
+                    if d3d_on_same_monitor {
                         let mut fg_rect = RECT::default();
                         let mut mon_info = MONITORINFO {
                             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -134,7 +141,7 @@ pub fn start_fullscreen_watcher(
                     }
                 }
 
-                d3d_full || fg_full
+                (d3d_full && d3d_on_same_monitor) || fg_full
             };
 
             if is_fullscreen && !hidden_by_fullscreen {

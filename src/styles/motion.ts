@@ -17,7 +17,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 export function motionDuration(seconds: number): number {
-    return prefersReducedMotion() ? Math.min(seconds, 0.08) : seconds;
+    return prefersReducedMotion() ? 0 : seconds;
 }
 
 export function getAnchorOffset(anchor: AnchorPosition): { x: number; y: number } {
@@ -59,15 +59,15 @@ export function animateSlidingIndicator(
 
 export const ISLAND_MOTION = {
     shellExpand: {
-        duration: 0.38,
+        duration: 0.27,
         ease: EASE_SPRING,
     },
     shellCollapse: {
-        duration: 0.32,
+        duration: 0.24,
         ease: EASE_SPRING,
     },
     shellResize: {
-        duration: 0.3,
+        duration: 0.24,
         ease: EASE_SPRING,
     },
     layerIn: {

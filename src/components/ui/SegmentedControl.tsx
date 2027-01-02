@@ -1,6 +1,6 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { animateSlidingIndicator } from "../../styles/motion";
 
 export interface SegmentedOption<T extends string | number> {
@@ -36,16 +36,35 @@ export function SegmentedControl<T extends string | number>({
             const ind = indicatorRef.current;
             const btn = btnRefs.current[value];
             if (!ind || !btn) return;
+            const x = Math.round(btn.offsetLeft);
+            const width = Math.round(btn.offsetWidth);
             if (!initRef.current) {
-                gsap.set(ind, { x: btn.offsetLeft, width: btn.offsetWidth, autoAlpha: 1 });
+                gsap.set(ind, { x, width, autoAlpha: 1 });
                 initRef.current = true;
                 return;
             }
             indicatorTweenRef.current?.kill();
-            indicatorTweenRef.current = animateSlidingIndicator(ind, btn.offsetLeft, btn.offsetWidth, 1);
+            indicatorTweenRef.current = animateSlidingIndicator(ind, x, width, 1);
         },
         { scope: groupRef, dependencies: [value] },
     );
+
+    useEffect(() => {
+        const group = groupRef.current;
+        if (!group) return;
+        const ro = new ResizeObserver(() => {
+            const ind = indicatorRef.current;
+            const btn = btnRefs.current[value];
+            if (!ind || !btn) return;
+            gsap.set(ind, {
+                x: Math.round(btn.offsetLeft),
+                width: Math.round(btn.offsetWidth),
+                autoAlpha: 1,
+            });
+        });
+        ro.observe(group);
+        return () => ro.disconnect();
+    }, [value]);
 
     useGSAP(
         () => () => {
@@ -56,8 +75,25 @@ export function SegmentedControl<T extends string | number>({
     );
 
     const isPill = shape === "pill";
-    const outerRadius = isPill ? "rounded-full h-7.5 p-0.5" : "rounded-[8px] h-7 p-0.5";
-    const innerRadius = isPill ? "rounded-full h-6.5 px-2.5" : "rounded-[6px] h-6 px-2";
+    const outerRadius = isPill ? "rounded-full h-7 p-0.5" : "rounded-[8px] h-7 p-0.5";
+    const innerRadius = isPill ? "rounded-full h-full px-3" : "rounded-[6px] h-full px-2";
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const idx = options.findIndex((o) => o.id === value);
+        if (idx < 0) return;
+        let nextIdx: number | null = null;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % options.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + options.length) % options.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = options.length - 1;
+
+        if (nextIdx !== null) {
+            e.preventDefault();
+            const nextOpt = options[nextIdx];
+            onChange(nextOpt.id);
+            btnRefs.current[nextOpt.id]?.focus();
+        }
+    };
 
     return (
         <div
@@ -65,6 +101,7 @@ export function SegmentedControl<T extends string | number>({
             role="group"
             aria-label={ariaLabel}
             data-no-window-drag
+            onKeyDown={handleKeyDown}
             className={`relative grid shrink-0 items-center ${outerRadius} ${className}`}
             style={{
                 gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
@@ -75,10 +112,11 @@ export function SegmentedControl<T extends string | number>({
             <span
                 ref={indicatorRef}
                 aria-hidden="true"
-                className={`glass-pill pointer-events-none absolute top-0.5 bottom-0.5 left-0 ${isPill ? "rounded-full" : "rounded-[6px]"}`}
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 ${isPill ? "rounded-full" : "rounded-[6px]"}`}
                 style={{
                     background: "var(--surface-control-active)",
-                    willChange: "transform, width",
+                    border: "1px solid var(--border-subtle)",
+                    boxShadow: "inset 0 1px 0 var(--glass-control-highlight)",
                 }}
             />
             {options.map((opt) => {
@@ -92,7 +130,7 @@ export function SegmentedControl<T extends string | number>({
                         type="button"
                         aria-pressed={active}
                         onClick={() => onChange(opt.id)}
-                        className={`relative z-10 flex w-full cursor-pointer items-center justify-center text-[11px] leading-none font-medium transition-[color,transform] outline-none active:scale-[0.95] ${innerRadius}`}
+                        className={`relative z-10 flex w-full cursor-pointer items-center justify-center text-center text-[11px] leading-none font-medium tabular-nums transition-colors outline-none ${innerRadius}`}
                         style={{
                             color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
                             transitionDuration: "var(--dur-micro)",

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { logIpcError } from "../utils/ipc";
 
 export interface MediaPayload {
     hasSession: boolean;
@@ -14,6 +15,15 @@ export interface MediaPayload {
     canPrevious: boolean;
     thumbnail: string | null;
     lastUpdatedMs: number;
+    sourceAppName?: string;
+}
+
+export interface MediaSessionSummary {
+    appId: string;
+    appName: string;
+    title: string;
+    isPlaying: boolean;
+    isActive: boolean;
 }
 
 export function formatSeconds(totalSeconds: number): string {
@@ -30,13 +40,18 @@ export function formatSeconds(totalSeconds: number): string {
 }
 
 interface MediaStore extends MediaPayload {
+    sourceAppName: string;
+    sessions: MediaSessionSummary[];
     audioLevels: [number, number, number, number];
     applyState: (payload: MediaPayload) => void;
+    applySessions: (sessions: MediaSessionSummary[]) => void;
     setAudioLevels: (levels: [number, number, number, number]) => void;
     playPause: () => void;
+    pauseIfPlaying: () => void;
     next: () => void;
     previous: () => void;
     seek: (positionSecs: number) => void;
+    selectSession: (appId: string) => void;
 }
 
 export const useMediaStore = create<MediaStore>((set, get) => ({
@@ -52,31 +67,51 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
     canPrevious: false,
     thumbnail: null,
     lastUpdatedMs: 0,
+    sourceAppName: "",
+    sessions: [],
     audioLevels: [0.18, 0.18, 0.18, 0.18],
 
     setAudioLevels: (audioLevels) => set({ audioLevels }),
 
     applyState: (payload) => {
-        set(payload);
+        set({
+            ...payload,
+            sourceAppName: payload.sourceAppName ?? "",
+        });
     },
 
+    applySessions: (sessions) => set({ sessions }),
+
     playPause: () => {
-        if (!get().hasSession) return;
-        set((prev) => ({
+        const prev = get();
+        if (!prev.hasSession) return;
+        const now = Date.now();
+        const elapsed = prev.isPlaying && prev.lastUpdatedMs > 0 ? Math.max(0, (now - prev.lastUpdatedMs) / 1000) : 0;
+        const frozenPos =
+            prev.durationSecs > 0 ? Math.min(prev.durationSecs, prev.positionSecs + elapsed) : prev.positionSecs;
+
+        set({
             isPlaying: !prev.isPlaying,
-            lastUpdatedMs: Date.now(),
-        }));
-        invoke("media_play_pause").catch(() => {});
+            positionSecs: frozenPos,
+            lastUpdatedMs: now,
+        });
+        invoke("media_play_pause").catch((err) => logIpcError("media_play_pause", err));
+    },
+
+    pauseIfPlaying: () => {
+        const state = get();
+        if (!state.hasSession || !state.isPlaying) return;
+        state.playPause();
     },
 
     next: () => {
         if (!get().hasSession) return;
-        invoke("media_next").catch(() => {});
+        invoke("media_next").catch((err) => logIpcError("media_next", err));
     },
 
     previous: () => {
         if (!get().hasSession) return;
-        invoke("media_previous").catch(() => {});
+        invoke("media_previous").catch((err) => logIpcError("media_previous", err));
     },
 
     seek: (positionSecs) => {
@@ -87,6 +122,10 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
             positionSecs: clamped,
             lastUpdatedMs: Date.now(),
         });
-        invoke("media_seek", { positionSecs: clamped }).catch(() => {});
+        invoke("media_seek", { positionSecs: clamped }).catch((err) => logIpcError("media_seek", err));
+    },
+
+    selectSession: (appId) => {
+        invoke("media_select_session", { appId }).catch((err) => logIpcError("media_select_session", err));
     },
 }));
